@@ -169,11 +169,10 @@ create table kits (
   mensagem_equipe  text not null,
   cartaz_titulo    text not null,
   cartaz_linha     text not null,
-  display_titulo   text,                      -- † display de mesa, ao lado do QR (null = kit antigo: usa o texto fixo)
-  display_linha    text,
   modelo           text,                      -- null = montado por template fixo
   criado_em        timestamptz not null default now(),
-  entregue_em      timestamptz                -- † quando o dono copiou a mensagem para a equipe
+  entregue_em      timestamptz,               -- † quando o dono copiou a mensagem para a equipe
+  impresso_em      timestamptz                -- † quando o dono abriu a impressão do material da campanha
 );
 
 -- Planejador de campanhas (IA). Só auditoria: campanhas não sabem quem as criou.

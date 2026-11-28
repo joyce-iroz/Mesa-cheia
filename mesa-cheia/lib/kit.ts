@@ -11,7 +11,7 @@ import { supabaseServidor } from "./supabase/server";
 import { gerarJson, LimiteError, modeloConfigurado, SemChaveError } from "./llm";
 import { COLUNAS_CAMPANHA, carregarRestaurante, lerCampanha, type CampanhaRegistro } from "./dados";
 import { textoBeneficio } from "./campanha";
-import { CAMPOS_KIT, DISPLAY_FIXO, FRASES_GENERICAS, entradaKit, kitTemplate, validarKit, type EntradaKit, type TextosKit } from "./kit-regras";
+import { CAMPOS_KIT, FRASES_GENERICAS, entradaKit, kitTemplate, validarKit, type EntradaKit, type TextosKit } from "./kit-regras";
 
 const INSTRUCAO_KIT = `Você escreve textos curtos para a equipe de um restaurante divulgar uma campanha.
 Você só escreve texto. Não invente valores, datas, horários, prazos ou condições além dos que estão em "dados".
@@ -25,7 +25,8 @@ O texto tem de ser desta campanha, não de uma qualquer:
 - Não suponha gênero ("senhor", "senhora") nem use apelido. Não peça que o cliente digite ou registre nada.
 - Não diga o nome do cliente no script: na mesa pode haver gente que não recebeu oferta. Fale em tom de conversa, só com quem deu o telefone. Não use marcadores como {nome}.
 - Não use frases de propaganda que serviriam para qualquer restaurante: ${FRASES_GENERICAS.map((f) => `"${f}"`).join(", ")}.
-- A campanha funciona como uma reserva, em dois momentos. Na chegada, a recepção abre a comanda da mesa pelo celular do cliente, em "Abrir comanda": a tela diz se a mesa está garantida e mostra uma fala pronta (você não escreve essa fala). Na conta, o atendente toca na mesa em "Comandas", lê o script_garcom e aplica.
+- A campanha funciona como uma reserva, em dois momentos. Na chegada, a equipe abre a mesa no app Mesa Cheia com o celular do cliente (ou ele já fez check-in pelo QR da mesa): a tela diz se a mesa está garantida e mostra uma fala pronta (você não escreve essa fala). Na conta, o atendente toca na mesa, lê o script_garcom e aplica.
+- Equipe de salão chama de "comanda" o pedido no sistema da casa: não use a palavra "comanda". Diga "abrir a mesa no app".
 - mensagem_equipe cita o dia ("dados.dia"), o horário de início ("dados.hora_inicio") e o de fim ("dados.hora_fim") escritos do mesmo jeito, diz em poucas palavras quem recebeu a oferta e explica os dois momentos.
 - cartaz_titulo e cartaz_linha são o AVISO NA ENTRADA, lido por quem ainda não sentou. O título fala com esse público (ex.: quem nunca sentou no salão).
 - Só alguns clientes têm desconto; os outros da mesa e do salão não. Nenhum texto pode soar como desconto para todos:
@@ -33,15 +34,12 @@ O texto tem de ser desta campanha, não de uma qualquer:
   deste cliente: não pede telefone e diz que o desconto é dele ("sua conta tem", "você recebeu").
 - O aviso na entrada é lido por todos: não fala em desconto nem cita valor; fala só com quem recebeu a mensagem e pede para avisar na chegada.
 - A mensagem da equipe diz que só tem desconto quem aparece na tela.
-- display_titulo e display_linha são o DISPLAY DE MESA, impresso ao lado de um QR code em cada mesa e lido por todos os que sentam, inclusive quem não recebeu oferta. Ele convida a escanear o código e fazer check-in na mesa pelo iFood Comer Fora: a comanda abre com as ofertas que o cliente já tem, sem mostrar nada ao garçom. Nunca fala em desconto, cupom, grátis nem cita valor.
 
 Responda só com um objeto JSON, sem texto fora dele, com exatamente estas chaves:
 - script_garcom: o que o atendente fala NA HORA DA CONTA, depois que a tela mostrou que ESTE cliente tem o benefício. O telefone JÁ FOI digitado: o script nunca fala em telefone. Não é boas-vindas (isso é na chegada). Termina perguntando se pode aplicar ("Posso aplicar?"). Palavras proibidas no script: telefone, digite, registrar, cadastro, senhor, senhora, bem-vindo, automaticamente, todos. Use "exemplo_de_script" como modelo de tom e tamanho e escreva uma variação sua. No máximo 45 palavras, tom falado, sem jargão de marketing.
-- mensagem_equipe: recado para o grupo de WhatsApp da equipe: campanha (dia, horário de início e fim, benefício, quem recebeu), vagas limitadas e quem confirmou já tem a mesa garantida. Na chegada: abrir a comanda da mesa pelo celular do cliente, em "Abrir comanda", e ler a frase da tela. Na conta: tocar na mesa em "Comandas", ler a frase e aplicar. Só tem desconto quem aparece na tela. Tom de recado interno.
+- mensagem_equipe: recado para o grupo de WhatsApp da equipe, em 4 linhas curtas separadas por quebra de linha: (1) dia, horário de início e fim, benefício, quem recebeu, vagas limitadas; (2) na chegada: abrir a mesa no app com o celular do cliente; quem fez check-in pelo QR já aparece; (3) na conta: tocar na mesa, ler a frase e aplicar; (4) só tem desconto quem aparece na tela. No máximo 70 palavras. Tom de recado interno.
 - cartaz_titulo: título do aviso na entrada, no máximo 6 palavras, sem a palavra desconto.
 - cartaz_linha: uma linha do aviso na entrada: quem recebeu a mensagem avisa na chegada. Sem a palavra desconto.
-- display_titulo: título do display de mesa, no máximo 6 palavras, sem desconto nem valor.
-- display_linha: uma linha do display de mesa: pede para escanear o código e fazer check-in, e diz que é pelo iFood Comer Fora. Use "exemplo_de_display" como modelo de tom.
 Se a entrada tiver "erros_da_tentativa_anterior", corrija exatamente esses pontos.`;
 
 const TENTATIVAS_KIT = 2; // uma tentativa e mais uma
@@ -89,7 +87,6 @@ export async function escreverKitComModelo(campanhaId: string): Promise<Resultad
         JSON.stringify({
           dados: entrada,
           exemplo_de_script: kitTemplate(entrada).script_garcom,
-          exemplo_de_display: DISPLAY_FIXO,
           ...(erros.length ? { erros_da_tentativa_anterior: erros } : {}),
         }),
         15_000,
@@ -126,6 +123,7 @@ export type Kit = TextosKit & {
   modelo: string | null; // id do modelo, "dono" (editado no painel) ou null (texto fixo)
   criado_em: string;
   entregue_em: string | null;
+  impresso_em: string | null; // quando o dono abriu a impressão do material da campanha
   substituido?: boolean; // o texto gravado feria as regras atuais e foi trocado pelo fixo, só na exibição
 };
 
@@ -143,12 +141,7 @@ const entradaDa = (c: CampanhaKit, r: RestauranteKit) =>
  * no painel e no salão. Texto editado pelo dono passou nas regras ao salvar e fica.
  */
 export function kitAtual(kitGravado: Kit, c: CampanhaKit, r: RestauranteKit): Kit {
-  // Kit de antes do display de mesa: os dois campos vêm do texto fixo, sem trocar o resto.
-  const kit: Kit = {
-    ...kitGravado,
-    display_titulo: kitGravado.display_titulo || DISPLAY_FIXO.display_titulo,
-    display_linha: kitGravado.display_linha || DISPLAY_FIXO.display_linha,
-  };
+  const kit = kitGravado;
   if (kit.modelo === MODELO_DONO) return kit;
   const entrada = entradaDa(c, r);
   const textos = Object.fromEntries(CAMPOS_KIT.map((k) => [k, kit[k]])) as TextosKit;
@@ -163,8 +156,6 @@ const NOMES_CAMPO: Record<string, string> = {
   mensagem_equipe: "A mensagem para a equipe",
   cartaz_titulo: "O título do aviso na entrada",
   cartaz_linha: "A linha do aviso na entrada",
-  display_titulo: "O título do display de mesa",
-  display_linha: "A linha do display de mesa",
 };
 const CAMPO_RE = new RegExp(`\\b(${CAMPOS_KIT.join("|")})\\b`, "g");
 const paraODono = (erro: string) =>
@@ -205,7 +196,7 @@ export async function carregarKits(campanhaIds: string[]): Promise<Map<string, K
   if (!campanhaIds.length) return new Map();
   const { data, error } = await supabaseServidor()
     .from("kits")
-    .select("campanha_id, script_garcom, mensagem_equipe, cartaz_titulo, cartaz_linha, display_titulo, display_linha, modelo, criado_em, entregue_em")
+    .select("campanha_id, script_garcom, mensagem_equipe, cartaz_titulo, cartaz_linha, modelo, criado_em, entregue_em, impresso_em")
     .in("campanha_id", campanhaIds);
   if (error) throw error;
   return new Map((data as Kit[]).map((k) => [k.campanha_id, k]));
@@ -218,5 +209,15 @@ export async function marcarKitEntregue(campanhaId: string) {
     .update({ entregue_em: new Date().toISOString() })
     .eq("campanha_id", campanhaId)
     .is("entregue_em", null);
+  if (error) throw error;
+}
+
+/** O dono abriu a impressão do material da campanha. Idempotente: guarda a primeira vez. */
+export async function marcarKitImpresso(campanhaId: string) {
+  const { error } = await supabaseServidor()
+    .from("kits")
+    .update({ impresso_em: new Date().toISOString() })
+    .eq("campanha_id", campanhaId)
+    .is("impresso_em", null);
   if (error) throw error;
 }

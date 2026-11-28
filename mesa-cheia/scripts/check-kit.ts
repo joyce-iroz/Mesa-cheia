@@ -1,5 +1,5 @@
 // npm run test:kit — regras puras do kit, da cola, do resumo e do token da mesa, sem banco.
-import { entradaKit, kitTemplate, validarKit } from "../lib/kit-regras";
+import { DISPLAY_FIXO, entradaKit, kitTemplate, recadoDoTurno, segundosDeFala, validarKit } from "../lib/kit-regras";
 import { colaDeRegras } from "../lib/cola";
 import { conferirResumo, resumoTemplate, type FatosDoDia } from "../lib/resumo-regras";
 import { tokenDaMesa } from "../lib/hash";
@@ -18,16 +18,15 @@ for (const s of SEGMENTOS) {
   ok(v.ok, `texto fixo do kit passa nas regras: ${s.id}${v.ok ? "" : ` → ${v.erros.join(" | ")}`}`);
 }
 const e = entradaKit(rest, { dia_semana: 2, hora_inicio: 18.5, hora_fim: 21, segmento: "delivery_nunca_veio" }, "15% de desconto");
-const ruim = { ...kitTemplate(e), display_titulo: "15% de desconto na mesa", display_linha: "Peça seu cupom ao garçom." };
-const v2 = validarKit(JSON.stringify(ruim), { tipo: "percentual", valor: 15 }, e);
-ok(!v2.ok && v2.erros.some((x) => x.startsWith("display_titulo")), "display com desconto é recusado");
-ok(!v2.ok && v2.erros.some((x) => x.includes("escanear")), "display sem pedir para escanear é recusado");
-const semCheckin = { ...kitTemplate(e), display_titulo: "Siga a casa", display_linha: "Escaneie o código e siga a casa no iFood." };
-const v3 = validarKit(JSON.stringify(semCheckin), { tipo: "percentual", valor: 15 }, e);
-ok(!v3.ok && v3.erros.some((x) => x.includes("check-in")), "display que não convida ao check-in é recusado");
-
+const equipe = kitTemplate(e).mensagem_equipe;
+ok(!/comanda/i.test(equipe) && equipe.split("\n").length === 4, "mensagem da equipe em 4 linhas, sem a palavra comanda");
+const recado = recadoDoTurno(e);
+ok(segundosDeFala(recado) <= 40 && recado.includes(e.hora_inicio), `recado do turno cabe em 40 s (${segundosDeFala(recado)} s)`);
 const cola = colaDeRegras({ beneficio: "15% de desconto, até R$ 30", validade: "ter 01/12, 18h30–21h", horaFim: "21h", descontoMax: 20 });
 ok(cola.length >= 10 && cola.every((l) => l.pergunta && l.resposta), `cola tem ${cola.length} respostas`);
+ok(cola.filter((l) => l.principal).length === 5, "cola impressa tem as 5 principais");
+ok(!cola.some((l) => /comanda/i.test(l.resposta)), "cola não usa a palavra comanda");
+ok(!/desconto|cupom|grátis|\d\s*%|R\$/i.test(`${DISPLAY_FIXO.titulo} ${DISPLAY_FIXO.linha}`) && /check-in/.test(DISPLAY_FIXO.linha), "display fixo da mesa convida ao check-in sem citar desconto");
 ok(cola.some((l) => /maquininha/i.test(l.pergunta)), "cola responde a dúvida da maquininha");
 ok(cola.some((l) => /check-in/i.test(l.pergunta)), "cola responde a dúvida do check-in");
 
@@ -37,7 +36,7 @@ const f: FatosDoDia = {
 };
 const t = resumoTemplate(f);
 ok(conferirResumo(t, f).length === 0, `resumo fixo passa na própria conferência${conferirResumo(t, f).length ? " → " + conferirResumo(t, f).join(" | ") : ""}`);
-ok(conferirResumo(t.replace("14 comandas", "15 comandas"), f).some((x) => x.includes("15")), "resumo com número inventado é recusado");
+ok(conferirResumo(t.replace("14 mesas", "15 mesas"), f).some((x) => x.includes("15")), "resumo com número inventado é recusado");
 ok(conferirResumo(t + "\nAproveite!", f).some((x) => x.includes("aproveite")), "resumo com propaganda é recusado");
 
 const a = tokenDaMesa("r1", 7);

@@ -27,7 +27,7 @@ export function resumoTemplate(f: FatosDoDia): string {
   const novos = f.novosDelivery + f.novosRegiao;
   const linhas = [
     `${f.restaurante} · hoje até ${hora(f)}`,
-    `• ${n(f.comandasAbertas)} comandas abertas pelo celular, ${n(f.comandasFechadas)} fechadas: ${formatarMoeda(f.somaContas)} em contas.`,
+    `• ${n(f.comandasAbertas)} mesas abertas no app, ${n(f.comandasFechadas)} fechadas: ${formatarMoeda(f.somaContas)} em contas.`,
     `• ${n(f.cuponsHonrados)} cupons do Comer Fora honrados na conta, ${formatarMoeda(f.descontoDado)} de desconto.`,
     `• ${n(novos)} clientes novos do iFood no salão (${n(f.novosDelivery)} do delivery, ${n(f.novosRegiao)} da região).`,
     `• QR das mesas: ${n(f.escaneamentos)} escaneamentos, ${n(f.checkins)} check-ins sem o garçom digitar nada. ${n(f.telefonesNovos)} telefones novos na base.`,

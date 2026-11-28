@@ -1,17 +1,14 @@
 import { notFound } from "next/navigation";
-import { MaterialSalao } from "@/components/MaterialSalao";
-import { carregarMaterial } from "@/lib/material";
+import { MaterialDaCampanha } from "@/components/MaterialSalao";
+import { carregarMaterialCampanha } from "@/lib/material";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "Material do salão · Mesa Cheia", robots: { index: false, follow: false } };
+export const metadata = { title: "Material da campanha · Mesa Cheia", robots: { index: false, follow: false } };
 
-/**
- * Material do salão em folhas A4: aviso da entrada, um display por mesa com QR próprio e a cola
- * do garçom. HTML com @media print (sem gerar PDF no servidor): o navegador imprime ou salva em PDF.
- */
-export default async function ImprimirMaterial({ params }: { params: Promise<{ campanhaId: string }> }) {
+/** Aviso da entrada e folha da equipe (recado do turno e cola), em A4 com @media print. */
+export default async function ImprimirCampanha({ params }: { params: Promise<{ campanhaId: string }> }) {
   const { campanhaId } = await params;
-  const m = await carregarMaterial(campanhaId);
+  const m = await carregarMaterialCampanha(campanhaId);
   if (!m) notFound();
-  return <MaterialSalao m={m} />;
+  return <MaterialDaCampanha m={m} campanhaId={campanhaId} />;
 }

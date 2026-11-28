@@ -18,7 +18,7 @@ export default async function PaginaCheckin({
   const { e } = await searchParams;
   const mesa = mesaDoToken(token);
   if (mesa === null) notFound();
-  const [r, contas] = await Promise.all([carregarRestaurante(), contasDeTeste().catch(() => [])]);
+  const [r, contas] = await Promise.all([carregarRestaurante(), contasDeTeste().then((cs) => cs.map(({ token: _token, ...c }) => ({ ...c, token: "" }))).catch(() => [])]);
   const escaneamento = typeof e === "string" && /^[0-9a-f-]{36}$/i.test(e) ? e : null;
 
   return (
@@ -31,7 +31,7 @@ export default async function PaginaCheckin({
       <section className="oferta-cartao">
         <span className="oferta-casa">{r.nome}</span>
         <h1>Mesa {mesa}</h1>
-        <p className="oferta-quando">Faça check-in: sua comanda abre nesta mesa e suas ofertas desta casa já entram na conta.</p>
+        <p className="oferta-quando">Faça check-in: sua conta abre nesta mesa e suas ofertas desta casa já entram nela.</p>
         <CheckinMesa token={token} mesa={mesa} escaneamento={escaneamento} contas={contas} />
       </section>
       <p className="legenda oferta-rodape">Não precisa mostrar nada ao garçom: ele vê a sua mesa na tela do salão.</p>

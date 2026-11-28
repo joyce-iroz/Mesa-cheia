@@ -89,7 +89,7 @@ export async function fazerCheckin(
   return r;
 }
 
-export type ContaDeTeste = { nome: string; telefone: string; mascarado: string; oferta: string | null };
+export type ContaDeTeste = { nome: string; telefone: string; mascarado: string; oferta: string | null; token: string };
 
 /**
  * Demo: quem escaneia não tem conta do iFood logada aqui. A página oferece clientes de teste
@@ -102,12 +102,13 @@ export async function contasDeTeste(limite = 4, restauranteId = RESTAURANTE_DEMO
   const [{ data: bs, error }, { data: abertas, error: e2 }] = await Promise.all([
     db
       .from("beneficios")
-      .select("cliente_id, criado_em, clientes!inner(nome, telefone_hash, restaurante_id), campanhas!inner(tipo, valor, limite_por_conta, status)")
+      .select("cliente_id, criado_em, token, clientes!inner(nome, telefone_hash, restaurante_id), campanhas!inner(tipo, valor, limite_por_conta, status)")
       .eq("status", "emitido")
       .eq("clientes.restaurante_id", restauranteId)
       .eq("campanhas.status", "ativa")
       .gt("valido_ate", agora)
       .order("criado_em", { ascending: false })
+      .order("id")
       .limit(200),
     db.from("comandas").select("cliente_id").eq("restaurante_id", restauranteId).eq("status", "aberta"),
   ]);
@@ -119,6 +120,7 @@ export async function contasDeTeste(limite = 4, restauranteId = RESTAURANTE_DEMO
   const contas: ContaDeTeste[] = [];
   for (const b of (bs ?? []) as unknown as {
     cliente_id: string;
+    token: string;
     clientes: { nome: string; telefone_hash: string };
     campanhas: { tipo: TipoBeneficio; valor: string | number; limite_por_conta: string | number | null };
   }[]) {
@@ -133,6 +135,7 @@ export async function contasDeTeste(limite = 4, restauranteId = RESTAURANTE_DEMO
       telefone: d,
       mascarado: mascararTelefone(d),
       oferta: textoBeneficio(c.tipo, Number(c.valor), c.limite_por_conta === null ? null : Number(c.limite_por_conta)),
+      token: b.token,
     });
     if (contas.length === limite) break;
   }

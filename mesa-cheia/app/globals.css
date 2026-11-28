@@ -947,3 +947,45 @@ code, .mono { font-family: var(--fonte-mono); }
 .checkin-ok b, .checkin-ok strong { color: var(--texto); }
 .checkin-aceite { display: flex; flex-direction: column; gap: 10px; padding: 14px; border-radius: 12px; border: 1px dashed var(--borda-forte); font-size: 14px; color: var(--texto-2); }
 .comanda-qr { margin-left: 8px; font-size: 11px; font-weight: 600; padding: 2px 7px; border-radius: 999px; background: var(--verde-fundo); color: var(--verde-texto); border: 1px solid var(--verde-borda); vertical-align: middle; }
+.recado-turno { padding: 10px 12px; border-radius: 6px; background: #fff4f2; border-left: 4px solid #d92d20; display: flex; flex-direction: column; gap: 4px; }
+.recado-turno b { font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: #b42318; }
+.recado-turno p { margin: 0; font-size: 15px; line-height: 1.45; color: #111; }
+.cola-script { margin: 0; font-size: 13px; line-height: 1.45; color: #222; }
+.cola-titulo { margin: 4px 0 0; font-size: 16px; }
+
+/* Preparar a campanha (kit em três passos) */
+.kit-topo { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: flex-start; justify-content: space-between; margin-bottom: 8px; }
+.kit-topo h2 { margin: 0 0 4px; }
+.kit-seletor select { font: inherit; font-size: 14px; min-height: 44px; padding: 8px 12px; border-radius: 10px; border: 1px solid var(--borda-forte); background: var(--superficie-2); color: var(--texto); }
+.kit-progresso { display: flex; align-items: center; gap: 10px; margin: 4px 0 16px; font-size: 14px; color: var(--texto-2); }
+.kit-pontos { display: inline-flex; gap: 5px; }
+.kit-pontos i { width: 10px; height: 10px; border-radius: 999px; background: var(--borda-forte); }
+.kit-pontos i.feito { background: var(--verde); }
+.kit-passos { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 12px; }
+.kit-passo { display: flex; flex-direction: column; gap: 12px; padding: 16px; border-radius: 14px; border: 1px solid var(--borda-forte); background: var(--superficie-2); }
+.kit-passo-feito { border-color: var(--verde-borda); }
+.kit-passo-info { background: transparent; border-style: dashed; }
+.kit-passo > header { display: grid; grid-template-columns: 32px minmax(0, 1fr) auto; gap: 12px; align-items: start; }
+.kit-passo h3 { margin: 2px 0 2px; font-size: 17px; font-weight: 600; }
+.kit-num { width: 30px; height: 30px; border-radius: 999px; display: grid; place-items: center; font-family: var(--fonte-titulo); font-weight: 700; background: var(--vermelho-fundo); color: var(--vermelho-texto-medio); }
+.kit-passo-feito .kit-num { background: var(--verde-fundo); color: var(--verde-texto); }
+.kit-passo .kit-mensagem { white-space: pre-line; margin: 0; }
+.kit-recado { display: flex; flex-direction: column; gap: 4px; padding: 12px 14px; border-radius: 10px; background: var(--rebaixo); border-left: 3px solid var(--vermelho); }
+.kit-recado b { font-size: 12px; font-weight: 600; color: var(--vermelho-texto-fraco); }
+.kit-recado p { margin: 0; font-size: 14px; line-height: 1.5; color: var(--texto); }
+.cola-kit { background: transparent; }
+.kit-rodape { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; justify-content: space-between; margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--borda); }
+
+/* Roteiro da demo */
+.roteiro-passos { margin: 0; padding-left: 22px; display: flex; flex-direction: column; gap: 14px; line-height: 1.5; color: var(--texto-2); }
+.roteiro-passos b { color: var(--texto); }
+.roteiro-passos a { color: var(--vermelho); }
+.roteiro-passos small { display: block; font-size: 13px; color: var(--texto-suave); }
+.roteiro-qr { display: grid; grid-template-columns: 1fr; gap: 12px; }
+@media (min-width: 720px) { .roteiro-qr { grid-template-columns: minmax(0, 1fr) 200px; align-items: start; } }
+.qr-mesa { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.qr-mesa .qr-imagem { max-width: 200px; }
+.roteiro-sem-qr { margin-top: 16px; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.bastidores { margin-top: 16px; }
+.bastidores[open] > summary { margin-bottom: 16px; }
+a.botao { text-decoration: none; display: inline-flex; align-items: center; justify-content: center; }

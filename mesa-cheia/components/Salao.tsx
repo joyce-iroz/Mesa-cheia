@@ -102,7 +102,7 @@ export function Salao() {
       setMesaTocada(false);
       recarregar();
     } catch (e) {
-      setEstado({ fase: "falha", mensagem: e instanceof Error ? e.message : "Falha ao abrir a comanda" });
+      setEstado({ fase: "falha", mensagem: e instanceof Error ? e.message : "Falha ao abrir a mesa" });
     }
   }
 
@@ -201,10 +201,10 @@ export function Salao() {
     <div className={`salao ${ativoNaConta ? "com-beneficio" : ""}`}>
       <div className="salao-modo" role="group" aria-label="O que fazer">
         <button type="button" aria-pressed={aba === "abrir"} onClick={() => setAba("abrir")}>
-          Abrir comanda
+          Abrir mesa
         </button>
         <button type="button" aria-pressed={aba === "comandas"} onClick={() => setAba("comandas")}>
-          Comandas{comandas.length > 0 && <span className="salao-qtd">{comandas.length}</span>}
+          Mesas abertas{comandas.length > 0 && <span className="salao-qtd">{comandas.length}</span>}
         </button>
       </div>
 
@@ -224,12 +224,12 @@ export function Salao() {
               }}
             />
           </div>
-          <p className="visor-rotulo">Celular do cliente: abre a comanda e garante a oferta, se ele tiver</p>
+          <p className="visor-rotulo">Celular do cliente: abre a mesa e garante a oferta, se ele tiver</p>
           <Visor digitos={digitos} compacto={false} />
           {estado.fase === "digitando" && digitos.length < 11 && (
-            <p className="salao-status">A comanda abre sozinha no 11º dígito</p>
+            <p className="salao-status">A mesa abre sozinha no 11º dígito</p>
           )}
-          {estado.fase === "abrindo" && <p className="salao-status">Abrindo a comanda…</p>}
+          {estado.fase === "abrindo" && <p className="salao-status">Abrindo a mesa…</p>}
           {estado.fase === "falha" && (
             <p className="salao-status">
               {estado.mensagem}{" "}
@@ -281,7 +281,7 @@ export function Salao() {
         <>
           <p className="salao-status">{estado.mensagem}</p>
           <button className="botao-grande" onClick={voltarALista}>
-            Voltar às comandas
+            Voltar às mesas
           </button>
         </>
       )}
@@ -299,7 +299,7 @@ export function Salao() {
           <CartaoFechado f={estado.f} nome={estado.nome} />
           <div className="espaco" />
           <button className="botao-grande claro" onClick={voltarALista}>
-            Voltar às comandas
+            Voltar às mesas
           </button>
         </>
       )}
@@ -362,7 +362,7 @@ function ComandaAberta({
           </>
         ) : (
           <>
-            <p className="cartao-destaque cartao-destaque-neutro">Comanda aberta</p>
+            <p className="cartao-destaque cartao-destaque-neutro">Mesa aberta</p>
             <p className="cartao-linha">
               {consulta.tipo === "resgatado"
                 ? "A oferta deste telefone já foi usada."
@@ -400,10 +400,10 @@ function ComandaAberta({
       )}
       {c.telefoneNovo && <p className="salao-status verde">Cadastrado. As próximas ofertas chegam no iFood dele.</p>}
       {foraDaBase && aceite === "recusou" && (
-        <p className="salao-status">Tudo bem. A comanda segue aberta só com os 4 últimos dígitos.</p>
+        <p className="salao-status">Tudo bem. A mesa segue aberta só com os 4 últimos dígitos.</p>
       )}
 
-      <p className="salao-status">Na hora da conta, toque na mesa {c.mesa} em “Comandas”.</p>
+      <p className="salao-status">Na hora da conta, toque na mesa {c.mesa} em “Mesas abertas”.</p>
       <div className="espaco" />
       <button className="botao-grande claro" onClick={aoNova}>
         Nova comanda
@@ -425,11 +425,11 @@ function ListaComandas({
     return (
       <>
         <div className="cartao neutro">
-          <p>Nenhuma comanda aberta.</p>
+          <p>Nenhuma mesa aberta.</p>
         </div>
         <div className="espaco" />
         <button className="botao-grande primario" onClick={aoAbrir}>
-          Abrir comanda
+          Abrir mesa
         </button>
       </>
     );
@@ -521,7 +521,7 @@ function CartaoConta({
             <>
               <p className="cartao-destaque">{ativo.beneficio}</p>
               <p className="cartao-linha">
-                Garantido na abertura da comanda · código <b className="mono">{ativo.codigo}</b>
+                Garantido ao abrir a mesa · código <b className="mono">{ativo.codigo}</b>
               </p>
             </>
           ) : (

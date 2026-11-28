@@ -58,10 +58,11 @@ A IA entra em três pontos, e nos três só escolhe ou escreve:
 1. Planejador: escolhe alternativas dentro de um cardápio calculado em código.
    Ao aprovar, a proposta vai para `criarCampanha`, como o formulário.
 2. Kit de ativação: escreve texto (script do garçom, mensagem da equipe,
-   aviso da entrada, display da mesa). Nunca número, nunca decisão de dinheiro.
+   aviso da entrada). Nunca número, nunca decisão de dinheiro.
 3. Resumo do dia: reescreve o texto fixo para o WhatsApp. Os números vêm do banco e
    `conferirResumo` recusa qualquer número que não esteja nos fatos.
-A cola do garçom (dúvidas do cliente na mesa) não usa IA: é regra em código.
+A cola do garçom (dúvidas do cliente na mesa), o recado do turno e o display da mesa não
+usam IA: são texto fixo em código.
 Nada fora do planejador sabe quem criou a campanha.
 
 ## Stack
@@ -109,7 +110,7 @@ app/
                          Hoje = destaque + planejador + grade clicável; Campanhas = kits +
                          cartões de resultado; Configurar = campanha manual + regras
                          (?dia=&inicio=&fim= vem do clique na grade); Demo = telefones + registro
-  salao/page.tsx         salão: "Abrir comanda" (mesa + celular) e "Comandas" (fechar a conta)
+  salao/page.tsx         salão: "Abrir mesa" (mesa + celular) e "Mesas abertas" (fechar a conta)
   api/reset/route.ts     POST: apaga tudo e popula de novo
   api/ocupacao/route.ts  GET: médias por dia da semana × hora
   api/segmentos/route.ts GET: contagem por segmento + contexto da janela
@@ -123,7 +124,9 @@ app/
   q/[token]/route.ts     GET: QR impresso da mesa; conta o escaneamento e leva a /checkin/[token]
   checkin/[token]/page.tsx  check-in na mesa (simula a tela do app do iFood; clientes de teste)
   api/checkin/[token]    POST {escaneamento, telefone}: abre a comanda da mesa (origem "qr")
-  dono/kit/[campanhaId]/imprimir  material do salão em folhas A4 (@media print)
+  dono/kit/[campanhaId]/imprimir  material da campanha em A4: aviso da entrada e folha da equipe
+  dono/salao/imprimir    material fixo: um display por mesa com o QR de check-in (imprime uma vez)
+  api/kits/[campanhaId]/impresso  POST: o dono abriu a impressão (passo 2 do kit feito)
   api/resumo             POST: a IA reescreve o resumo do dia (números conferidos)
   api/janelas            GET: janelas candidatas cruas + cardápio enviado ao modelo
   api/planejador         GET: registro de auditoria · POST: gera proposta
@@ -147,9 +150,8 @@ components/
   Projecao.tsx           quadro de retorno esperado (sem estado)
   Tentativas.tsx         lista de tentativas do modelo (sem estado)
   Marca.tsx              logo com o selo "iFood Comer Fora" (server)
-  QrOferta.tsx           QR da página da oferta para a banca escanear (server, pacote qrcode)
-  MaterialSalao.tsx      folhas do material do salão (recebe os dados prontos; testável sem banco)
-  QrMesa.tsx             QR do check-in da mesa 7 na aba Demo (server)
+  MaterialSalao.tsx      MaterialDaCampanha e MaterialDasMesas: folhas A4 (dados prontos; testável sem banco)
+  QrMesa.tsx             QR do check-in da mesa 7 no roteiro da aba Demo (server, pacote qrcode)
   CheckinMesa.tsx, ResumoDia.tsx, BotaoImprimir.tsx   componentes de cliente
 lib/
   supabase/server.ts     cliente com service_role ("server-only")
@@ -187,7 +189,8 @@ lib/
   casa.ts                QR da mesa: mesaDoToken, registrarEscaneamento, fazerCheckin,
                          contasDeTeste, registrarVisitaDoDia, resumoQr ("server-only")
   cola.ts                colaDeRegras: dúvidas do cliente e a resposta da regra (puro, sem IA)
-  material.ts            carregarMaterial: kit validado + QR por mesa + cola ("server-only")
+  material.ts            carregarMaterialCampanha (kit validado, recado, cola) e
+                         carregarMaterialMesas (QR por mesa) ("server-only")
   resumo-regras.ts       resumo do dia: template e conferirResumo (puro)
   resumo.ts              fatosDeHoje, escreverResumo ("server-only")
   url.ts                 urlBase: endereço público do app a partir da requisição
@@ -333,25 +336,33 @@ supabase/schema.sql      colar no SQL Editor do Supabase
   novo usuário = desconto dado a eles ÷ quantos; cupom honrado = comandas com oferta fechadas
   com desconto ÷ comandas com oferta fechadas; telefone aceito = `telefone_novo` ÷ telefones
   fora da base.
-- **QR da oferta** (aba Demo, `QrOferta`): link absoluto de `/oferta/<token>` montado com o
-  host da requisição, de um telefone de teste sem mesa garantida, de preferência cliente novo.
-  Só aparece depois que há campanha ativa.
-- **Material do salão** (`/dono/kit/[campanhaId]/imprimir`, botão "Imprimir material do
-  salão" no kit). Folhas A4 em HTML com `@media print` (fundo branco no papel; o navegador
-  imprime ou salva em PDF, sem Chromium no servidor): aviso da entrada (`cartaz_*`), um
-  display por mesa (`display_*` + QR próprio da mesa) e a cola do garçom com o adesivo do
-  caixa ("o desconto sai na conta, não passa pela maquininha"). Mesas = capacidade ÷ 4
+- **Aba Demo = roteiro.** Uma história, um cliente, um QR: (1) mostrar a oferta que o cliente
+  recebeu (link, sem tocar em "Garantir"), (2) QR do check-in da mesa 7 (`QrMesa`), (3) fechar a
+  conta no salão, (4) ver o painel. O cliente é `contasDeTeste(1)[0]`, o mesmo que a tela de
+  check-in mostra primeiro (ordem estável: `criado_em desc, id`). Telefones de teste, registro
+  do planejador e versão ficam recolhidos em "Bastidores". Sem campanha ativa, o roteiro avisa.
+- **Kit = "Preparar a campanha"** (`KitAtivacao`, aba Campanhas). Três passos na ordem em
+  que acontecem: (1) Avisar a equipe: mensagem do grupo em 4 linhas ("Copiar mensagem" marca
+  `entregue_em`), recado do turno para ler em voz alta (`recadoDoTurno`, fixo, ~30 s) e a cola
+  inteira recolhida; (2) Imprimir para o salão: prévia do aviso da entrada e "Imprimir
+  material" (o botão da página de impressão grava `impresso_em`); (3) Na hora da conta: o
+  script, que já aparece no salão. Cada passo tem "Mudar o texto" só com os campos dele (o
+  PATCH manda os quatro). "Pronto: N de 2" conta entregue + impresso; o topo da aba diz
+  quantas campanhas por vir estão preparadas. "Escrever outra versão com IA" fica no rodapé.
+  Seletor de campanha é um `<select>`. Na interface, "mesa" e não "comanda": para o garçom,
+  comanda é o pedido no sistema da casa (o código continua chamando de comanda).
+- **Material impresso**, em dois, porque têm vida diferente. Da campanha
+  (`/dono/kit/[campanhaId]/imprimir`): aviso da entrada (`cartaz_*`) e a folha da equipe
+  (recado do turno, script, as 5 dúvidas principais da cola e o adesivo do caixa). Fixo do
+  salão (`/dono/salao/imprimir`, card "Displays das mesas" em Configurar): um display por mesa
+  com o QR de check-in e o texto `DISPLAY_FIXO` (em código, sem IA: não cita valor nem promete
+  desconto). HTML com `@media print`, sem Chromium no servidor. Mesas = capacidade ÷ 4
   (`mesasDoRestaurante`). O QR aponta para o host da requisição: imprima do domínio oficial.
-- **Display da mesa** (`kits.display_titulo`/`display_linha`): a IA escreve junto com o kit,
-  na mesma chamada. Lido por todos que sentam: sem valor, sem "desconto", "cupom" ou
-  "grátis"; pede para escanear, convida ao check-in e diz que é pelo iFood (`conferirEspecifico`). Kit antigo sem
-  os campos usa `DISPLAY_FIXO` na exibição (`kitAtual`), sem trocar o resto.
-- **Cola do garçom** (`colaDeRegras`, lib/cola.ts): onze dúvidas reais da mesa (check-in pelo QR, mesa toda,
-  dois cupons, conta dividida, outra promoção, bebida e serviço, outro dia, fim do horário,
-  celular esquecido, maquininha, já usado), cada uma com a resposta da regra e o que fazer.
-  Sem IA: reescrever regra é reinterpretá-la. Vai no papel e no salão ("Dúvidas do cliente",
-  na abertura e no fechamento da comanda com oferta). `SOMA_COM_PROMOCOES = false`; por isso
-  o fechamento tem "Fechar sem o desconto" para quem preferir outra promoção.
+- **Cola do garçom** (`colaDeRegras`, lib/cola.ts): dez dúvidas reais da mesa, cada uma com a
+  resposta da regra e o que fazer. As 5 `principal` (mesa toda e conta dividida, outra promoção,
+  bebida e serviço, maquininha, check-in) vão no papel; o salão e o kit mostram todas ("Dúvidas
+  do cliente"). Sem IA: reescrever regra é reinterpretá-la. `SOMA_COM_PROMOCOES = false`; por
+  isso o fechamento tem "Fechar sem o desconto" para quem preferir outra promoção.
 - **Check-in pelo QR da mesa** (`/q/[token]`, lib/casa.ts). O cliente já usa o iFood: o QR
   não pede nada que a comanda não faça; ele substitui o garçom digitar o celular. Token fixo
   por mesa (`tokenDaMesa`, HMAC): o papel impresso sobrevive ao reset e não dá para adivinhar.
@@ -772,10 +783,10 @@ resposta "já usado" no salão.
 | mensagem_equipe | text | |
 | cartaz_titulo | text | ≤ 6 palavras |
 | cartaz_linha | text | |
-| display_titulo †, display_linha † | text null | display da mesa; null = kit antigo, usa o texto fixo |
 | modelo | text null | null = template fixo |
 | criado_em | timestamptz | |
-| entregue_em † | timestamptz null | quando o dono copiou a mensagem da equipe |
+| entregue_em † | timestamptz null | quando o dono copiou a mensagem da equipe (passo 1) |
+| impresso_em † | timestamptz null | quando o dono abriu a impressão do material (passo 2) |
 
 ### comandas †
 | coluna | tipo | nota |
@@ -851,3 +862,4 @@ Execução só para `service_role`.
 - `POST /api/checkin/[token] {escaneamento, telefone}` → `{comanda, consulta, jaAberta}`, como
   abrir pelo salão; 400 com telefone inválido ou mesa ocupada.
 - `POST /api/resumo` → `{texto, origem: "modelo" | "fixo", modelo, aviso}`.
+- `POST /api/kits/[campanhaId]/impresso` → `{ok}`; grava `impresso_em` uma vez.

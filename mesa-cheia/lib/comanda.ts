@@ -146,8 +146,8 @@ export async function abrirComanda(
   if (ocupada)
     throw new EntradaInvalidaError(
       origem === "qr"
-        ? `A mesa ${mesa} já tem uma comanda aberta. Chame o garçom: ele abre a sua pelo celular.`
-        : `A mesa ${mesa} já tem comanda aberta. Feche a dela ou escolha outra mesa.`,
+        ? `A mesa ${mesa} já está aberta para outra pessoa. Chame o garçom: ele abre a sua pelo celular.`
+        : `A mesa ${mesa} já está aberta. Feche a conta dela ou escolha outra mesa.`,
     );
 
   const consulta: RespostaConsulta = cliente ? await consultarCliente(cliente, restauranteId) : { tipo: "nenhum" };
@@ -166,7 +166,7 @@ export async function abrirComanda(
     .select(COLUNAS)
     .single();
   if (error) {
-    if (error.code === "23505") throw new EntradaInvalidaError(`A mesa ${mesa} acabou de receber outra comanda. Escolha outra mesa.`);
+    if (error.code === "23505") throw new EntradaInvalidaError(`A mesa ${mesa} acabou de ser aberta por outra pessoa. Escolha outra mesa.`);
     throw error;
   }
   return { comanda: ver(data as unknown as Linha), consulta, jaAberta: false };

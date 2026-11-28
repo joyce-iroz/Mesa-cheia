@@ -69,17 +69,17 @@ export function CheckinMesa({
     return (
       <div className="checkin-feito">
         <div className={consulta.tipo === "ativo" ? "checkin-ok" : "casa-ok"}>
-          <b>{outraMesa ? `Você já tem comanda aberta na mesa ${c.mesa}.` : `Check-in feito na mesa ${c.mesa}.`}</b>
+          <b>{outraMesa ? `Você já tem uma conta aberta na mesa ${c.mesa}.` : `Check-in feito na mesa ${c.mesa}.`}</b>
           {consulta.tipo === "ativo" ? (
             <span>
               <strong>{consulta.beneficio}</strong> garantido nesta conta. Na hora de pagar, o garçom já vê a oferta na tela.
             </span>
           ) : consulta.tipo === "resgatado" ? (
-            <span>Sua oferta desta casa já foi usada. A comanda está aberta; o garçom fecha pela mesa.</span>
+            <span>Sua oferta desta casa já foi usada. Sua conta está aberta; o garçom fecha pela mesa.</span>
           ) : consulta.motivo === "sem_vaga" ? (
-            <span>As vagas da sua oferta acabaram antes de você chegar. A comanda está aberta mesmo assim.</span>
+            <span>As vagas da sua oferta acabaram antes de você chegar. Sua conta está aberta mesmo assim.</span>
           ) : (
-            <span>Sem oferta desta casa para você hoje. A comanda está aberta; o garçom fecha pela mesa.</span>
+            <span>Sem oferta desta casa para você hoje. Sua conta está aberta; o garçom fecha pela mesa.</span>
           )}
         </div>
         {c.nome === null && aceite !== "sim" && aceite !== "nao" && (

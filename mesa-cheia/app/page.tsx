@@ -36,9 +36,9 @@ export default function Inicio() {
           </div>
           <div>
             <strong>Sou o salão</strong>
-            <p>Abrir a comanda pelo celular do cliente, com o cupom já garantido, e fechar a conta.</p>
+            <p>Abrir a mesa pelo celular do cliente, com o cupom já garantido, e fechar a conta.</p>
           </div>
-          <span className="chamada">Abrir comandas →</span>
+          <span className="chamada">Abrir o salão →</span>
         </Link>
       </div>
 
