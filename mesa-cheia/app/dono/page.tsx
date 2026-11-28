@@ -1,7 +1,7 @@
 import Link from "next/link";
 
 /** Troque a cada entrega: mostra na aba Demo qual versão está no ar. */
-const VERSAO = "28/11 · comanda pelo celular, bloco iFood e QR da oferta";
+const VERSAO = "28/11 · kit em 3 passos, roteiro da demo, check-in";
 import { Fragment } from "react";
 import { BotaoResetar } from "@/components/BotaoResetar";
 import { Marca } from "@/components/Marca";
@@ -12,15 +12,22 @@ import { KitAtivacao } from "@/components/KitAtivacao";
 import { Planejador } from "@/components/Planejador";
 import { Tentativas } from "@/components/Tentativas";
 import { Info } from "@/components/Info";
-import { QrOferta } from "@/components/QrOferta";
+import { QrMesa } from "@/components/QrMesa";
+import { ResumoDia } from "@/components/ResumoDia";
+import { fatosDeHoje } from "@/lib/resumo";
+import { resumoTemplate } from "@/lib/resumo-regras";
 import { listarPlanejamentos, type PlanejamentoView } from "@/lib/planejador";
 import { carregarRegras, carregarRestaurante, obterResumoOcupacao } from "@/lib/dados";
-import { hojeNoFuso, nomeMes, NOMES_DIA, formatarDataCurta, formatarHora, formatarMoeda, horaDoTime, horasDeFuncionamento, type Restaurante } from "@/lib/dominio";
+import { formatarValidade, hojeNoFuso, nomeMes, NOMES_DIA, formatarDataCurta, formatarHora, formatarMoeda, horaDoTime, horasDeFuncionamento, type Restaurante } from "@/lib/dominio";
 import type { Regras } from "@/lib/campanha";
 import { contextoDaJanela, type ContextoJanela } from "@/lib/emissao";
 import { descreverErro } from "@/lib/erros";
 import { carregarPainel, type CampanhaPainel, type ParaIfood, type TelefoneResgatado, type TelefoneTeste } from "@/lib/painel";
-import { textoBeneficio, comprometidoNoPeriodo, diasEntre, DIAS_DO_TETO } from "@/lib/campanha";
+import { contasDeTeste, type ContaDeTeste, type SalaoQr } from "@/lib/casa";
+import { formatarTelefoneCompleto } from "@/lib/telefone";
+import { textoBeneficio, comprometidoNoPeriodo, diasEntre, ocorrencias, DIAS_DO_TETO } from "@/lib/campanha";
+import { entradaKit, recadoDoTurno } from "@/lib/kit-regras";
+import { colaDeRegras } from "@/lib/cola";
 import { canibalizadoEmAlerta } from "@/lib/resultados";
 import { rotuloSegmento } from "@/lib/segmentos";
 import { janelaMaisVazia, type ResumoOcupacao } from "@/lib/ocupacao";
@@ -54,6 +61,8 @@ export default async function Dono({ searchParams }: { searchParams: Promise<Bus
   let restauranteInfo: Restaurante | null = null;
   let regrasInfo: Regras | null = null;
   let planejamentos: PlanejamentoView[] = [];
+  let resumoInicial: string | null = null;
+  let contaDemo: ContaDeTeste | null = null;
 
   try {
     const restaurante = await carregarRestaurante();
@@ -68,13 +77,17 @@ export default async function Dono({ searchParams }: { searchParams: Promise<Bus
       pedida.fim > pedida.inicio &&
       pedida.fim <= fecha;
     const janela = valida ? pedida : { dia: 2, inicio: 18, fim: 23 };
-    const [r, regras, p, ctx, planos] = await Promise.all([
+    const [r, regras, p, ctx, planos, fatos] = await Promise.all([
       obterResumoOcupacao(undefined, restaurante),
       carregarRegras(),
       carregarPainel(),
       contextoDaJanela(janela),
       listarPlanejamentos(10),
+      aba === "hoje" ? fatosDeHoje().catch(() => null) : Promise.resolve(null),
     ]);
+    // Roteiro da demo: o mesmo cliente que a tela de check-in sugere primeiro.
+    if (aba === "demo") contaDemo = (await contasDeTeste(1).catch(() => []))[0] ?? null;
+    resumoInicial = fatos ? resumoTemplate(fatos) : null;
     planejamentos = planos;
     resumo = r;
     restauranteInfo = restaurante;
@@ -145,6 +158,15 @@ export default async function Dono({ searchParams }: { searchParams: Promise<Bus
               ticketMedio={restauranteInfo!.ticket_medio}
             />
             <BlocoIfood m={painel.ifood} />
+            {resumoInicial && (
+              <section className="cartao-painel" aria-labelledby="t-resumo">
+                <div className="cabecalho-cartao">
+                  <h2 id="t-resumo">Resumo do dia para o WhatsApp</h2>
+                  <span className="legenda">números do banco; a IA só reescreve</span>
+                </div>
+                <ResumoDia inicial={resumoInicial} />
+              </section>
+            )}
             <section className="cartao-painel" aria-labelledby="t-plan">
               <Planejador inicial={planejamentos.find((x) => x.status === "proposta") ?? null} />
             </section>
@@ -156,11 +178,12 @@ export default async function Dono({ searchParams }: { searchParams: Promise<Bus
 
         {aba === "campanhas" && painel && (
           <>
-            {painel.campanhas.length > 0 && <BlocoKits campanhas={painel.campanhas} />}
+            {restauranteInfo && regrasInfo && <BlocoKits campanhas={painel.campanhas} restaurante={restauranteInfo} regras={regrasInfo} />}
             <section className="cartao-painel" aria-labelledby="t-res">
               <h2 id="t-res">Resultado das campanhas</h2>
               <Resultados campanhas={painel.campanhas} />
             </section>
+            <BlocoQr qr={painel.qr} />
           </>
         )}
 
@@ -179,6 +202,15 @@ export default async function Dono({ searchParams }: { searchParams: Promise<Bus
               />
             </section>
             <div className="coluna-direita">
+              <section className="cartao-painel" aria-labelledby="t-mesas">
+                <h2 id="t-mesas">Displays das mesas</h2>
+                <p className="legenda" style={{ marginBottom: 12 }}>
+                  Um display por mesa, com o QR de check-in pelo iFood. Não muda de campanha para campanha: imprima uma vez.
+                </p>
+                <a className="botao primario" href="/dono/salao/imprimir">
+                  Imprimir os displays
+                </a>
+              </section>
               {regrasInfo && (
                 <details className="cartao-painel recolhivel-cartao" id="regras" open>
                   <summary>
@@ -196,23 +228,19 @@ export default async function Dono({ searchParams }: { searchParams: Promise<Bus
 
         {aba === "demo" && (
           <>
-            {painel && (() => {
-              // Para a banca: de preferência um cliente novo, ainda sem mesa garantida.
-              const t =
-                painel.telefonesTeste.find((x) => x.esperadoIncremental && !x.garantida) ??
-                painel.telefonesTeste.find((x) => !x.garantida);
-              return t ? (
-                <QrOferta token={t.token} telefone={t.telefone} nome={t.nome} />
-              ) : (
-                <p className="aviso">Aprove uma campanha na aba Hoje para aparecer o QR da oferta.</p>
-              );
-            })()}
-            {painel && <TelefonesTeste telefones={painel.telefonesTeste} jaResgataram={painel.jaResgataram} />}
-            {planejamentos.length > 0 && <RegistroPlanejador planos={planejamentos} />}
-            <p className="legenda versao">
-              Versão do app: {VERSAO}
-              {process.env.VERCEL_GIT_COMMIT_SHA ? ` · ${process.env.VERCEL_GIT_COMMIT_SHA.slice(0, 7)}` : ""}
-            </p>
+            <Roteiro conta={contaDemo} />
+            <details className="cartao-painel recolhivel-cartao bastidores">
+              <summary>
+                <h2>Bastidores</h2>
+                <span className="legenda">telefones de teste, registro do planejador e versão</span>
+              </summary>
+              {painel && <TelefonesTeste telefones={painel.telefonesTeste} jaResgataram={painel.jaResgataram} />}
+              {planejamentos.length > 0 && <RegistroPlanejador planos={planejamentos} />}
+              <p className="legenda versao">
+                Versão do app: {VERSAO}
+                {process.env.VERCEL_GIT_COMMIT_SHA ? ` · ${process.env.VERCEL_GIT_COMMIT_SHA.slice(0, 7)}` : ""}
+              </p>
+            </details>
           </>
         )}
       </main>
@@ -418,7 +446,17 @@ function BlocoIfood({ m }: { m: ParaIfood }) {
           </span>
           <b>{pct(m.telefonesNovos, m.foraDaBase)}</b>
           <small>
-            {m.telefonesNovos} de {m.foraDaBase} telefones novos · {m.comandas} comandas pelo celular
+            {m.telefonesNovos} de {m.foraDaBase} telefones novos · {m.comandas} comandas
+          </small>
+        </div>
+        <div className="mini-kpi">
+          <span>
+            Check-in pelo QR da mesa{" "}
+            <Info texto="Quem escaneou o display impresso na mesa e fez check-in: a comanda abriu sem o garçom digitar nada, com a oferta garantida quando havia. O QR mede alcance; o efeito das campanhas é medido contra o grupo de controle." />
+          </span>
+          <b>{pct(m.qrCheckins, m.qrEscaneamentos)}</b>
+          <small>
+            {m.qrCheckins} de {m.qrEscaneamentos} escaneamentos · {m.qrComOferta} com oferta garantida
           </small>
         </div>
       </div>
@@ -642,30 +680,129 @@ function CartaoCampanha({ cp }: { cp: CampanhaPainel }) {
   );
 }
 
-/** Métrica de divulgação no salão e o kit das campanhas cuja janela ainda não passou. */
-function BlocoKits({ campanhas }: { campanhas: CampanhaPainel[] }) {
-  const entregues = campanhas.filter((c) => c.kit?.entregue_em).length;
+/**
+ * Roteiro da demo: uma história, um cliente, um QR. A oferta chega pelo iFood (mostrar, sem
+ * tocar em "Garantir"), ela faz check-in na mesa 7, o garçom fecha a conta, o painel conta.
+ */
+function Roteiro({ conta }: { conta: ContaDeTeste | null }) {
+  if (!conta)
+    return (
+      <section className="cartao-painel">
+        <h2>Roteiro da demo</h2>
+        <p className="aviso">Aprove uma campanha na aba Hoje: o roteiro precisa de um cliente com oferta ativa.</p>
+      </section>
+    );
+  const tel = formatarTelefoneCompleto(conta.telefone);
+  return (
+    <section className="cartao-painel roteiro" aria-labelledby="t-roteiro">
+      <div className="cabecalho-cartao">
+        <h2 id="t-roteiro">Roteiro da demo</h2>
+        <span className="legenda">
+          cliente: <b>{conta.nome}</b> · {conta.oferta}
+        </span>
+      </div>
+      <ol className="roteiro-passos">
+        <li>
+          <b>A oferta chega pelo iFood.</b> {conta.nome} pede no iFood e nunca sentou no salão.{" "}
+          <a href={`/oferta/${conta.token}`} target="_blank" rel="noreferrer">
+            Mostrar a oferta dela →
+          </a>
+          <small>Mostre a tela; não toque em “Garantir minha mesa”.</small>
+        </li>
+        <li className="roteiro-qr">
+          <div>
+            <b>{conta.nome} senta na mesa 7 e faz check-in.</b> Escaneie o QR e toque em <b>{conta.nome}</b>.
+            <small>A mesa 7 aparece sozinha no salão, em “Mesas abertas”, em até 5 segundos.</small>
+          </div>
+          <QrMesa mesa={7} />
+        </li>
+        <li>
+          <b>O garçom fecha a conta.</b> No salão, toque na mesa 7, digite a conta e aplique.{" "}
+          <a href="/salao" target="_blank" rel="noreferrer">
+            Abrir o salão →
+          </a>
+        </li>
+        <li>
+          <b>O número aparece no painel.</b> “Para o iFood Comer Fora” conta o novo usuário e o cupom honrado.{" "}
+          <a href="/dono?aba=hoje">Ver o painel →</a>
+        </li>
+      </ol>
+      <p className="legenda roteiro-sem-qr">
+        Sem QR? No salão, em “Abrir mesa”, use o celular de {conta.nome}: <span className="mono">{tel}</span>{" "}
+        <CopiarTelefone telefone={tel} />
+      </p>
+    </section>
+  );
+}
+
+/** "Preparar a campanha": o kit das campanhas cuja janela ainda não passou, em três passos. */
+function BlocoKits({ campanhas, restaurante, regras }: { campanhas: CampanhaPainel[]; restaurante: Restaurante; regras: Regras }) {
   const ativas = campanhas.filter((c) => c.ativa);
+  const prontas = ativas.filter((c) => c.kit?.entregue_em && c.kit?.impresso_em).length;
   return (
     <section className="cartao-painel" aria-labelledby="t-kit">
-      <p className="metrica-kit">
-        Campanhas com kit entregue à equipe:{" "}
-        <b className={entregues === campanhas.length ? "verde" : undefined}>
-          {entregues} de {campanhas.length}
-        </b>
-      </p>
-      <h2 id="t-kit">Kit de ativação</h2>
       {ativas.length === 0 ? (
-        <p className="legenda">Nenhuma campanha com janela por vir.</p>
+        <>
+          <h2 id="t-kit">Preparar a campanha</h2>
+          <p className="legenda">Nenhuma campanha por vir. Aprove uma proposta na aba Hoje.</p>
+        </>
       ) : (
-        <KitAtivacao
-          itens={ativas.map((c) => ({
-            campanhaId: c.campanha.id,
-            rotulo: `${descricaoCampanha(c.campanha)} · ${formatarDataCurta(c.campanha.data_janela)}`,
-            beneficio: textoBeneficio(c.campanha.tipo, c.campanha.valor, c.campanha.limite_por_conta),
-            kit: c.kit,
-          }))}
-        />
+        <>
+          <p className="metrica-kit">
+            {ativas.length} {ativas.length === 1 ? "campanha por vir" : "campanhas por vir"} ·{" "}
+            <b className={prontas === ativas.length ? "verde" : undefined}>
+              {prontas} {prontas === 1 ? "preparada" : "preparadas"}
+            </b>
+          </p>
+          <KitAtivacao
+            itens={ativas.map((c) => {
+              const beneficio = textoBeneficio(c.campanha.tipo, c.campanha.valor, c.campanha.limite_por_conta);
+              const validade = formatarValidade(ocorrencias(c.campanha.data_janela, c.campanha.semanas), c.campanha.hora_inicio, c.campanha.hora_fim);
+              return {
+                campanhaId: c.campanha.id,
+                rotulo: `${descricaoCampanha(c.campanha)} · ${formatarDataCurta(c.campanha.data_janela)}`,
+                beneficio,
+                kit: c.kit,
+                recado: recadoDoTurno(entradaKit(restaurante, c.campanha, beneficio)),
+                cola: colaDeRegras({ beneficio, validade, horaFim: formatarHora(c.campanha.hora_fim), descontoMax: regras.desconto_max }),
+              };
+            })}
+          />
+        </>
+      )}
+    </section>
+  );
+}
+
+/** QR das mesas: onde o material impresso está sendo lido e quantos viraram check-in. */
+function BlocoQr({ qr }: { qr: SalaoQr }) {
+  const max = Math.max(1, ...qr.porMesa.map((m) => m.escaneamentos));
+  return (
+    <section className="cartao-painel" aria-labelledby="t-qr-mesas">
+      <div className="cabecalho-cartao">
+        <h2 id="t-qr-mesas">QR das mesas</h2>
+        <span className="legenda">
+          últimos 30 dias · {qr.escaneamentos} escaneamentos · {qr.checkins} check-ins
+        </span>
+      </div>
+      {qr.porMesa.length === 0 ? (
+        <p className="legenda">Nenhum escaneamento ainda. Imprima o material do salão no kit de uma campanha.</p>
+      ) : (
+        <ul className="qr-mesas">
+          {qr.porMesa.map((m) => (
+            <li key={m.mesa}>
+              <span className="qr-mesa-num">Mesa {m.mesa}</span>
+              <span className="qr-mesa-barra" aria-hidden="true">
+                <i style={{ width: `${(m.escaneamentos / max) * 100}%` }} />
+                <i className="qr-mesa-seguiu" style={{ width: `${(m.checkins / max) * 100}%` }} />
+              </span>
+              <span className="qr-mesa-valores">
+                <b>{m.escaneamentos}</b> {m.escaneamentos === 1 ? "escaneamento" : "escaneamentos"} ·{" "}
+                <b className={m.checkins > 0 ? "verde" : undefined}>{m.checkins}</b> check-ins
+              </span>
+            </li>
+          ))}
+        </ul>
       )}
     </section>
   );

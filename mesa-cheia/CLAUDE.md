@@ -49,14 +49,20 @@ retorno antes de aprovar, segmento "Pede italiana em outros restaurantes e nunca
 outros restaurantes, anônimos para o restaurante), campanhas de 1 a 4 semanas com
 pausa automática por ocupação, cadeiras-hora recuperadas e a página pública de
 diagnóstico para captar restaurantes novos (`/diagnostico`, grava em `leads`),
-comanda aberta pelo celular (`comandas`), bloco "Para o iFood Comer Fora" no painel
-e QR da oferta na aba Demo.
+comanda aberta pelo celular (`comandas`), bloco "Para o iFood Comer Fora" no painel,
+QR da oferta na aba Demo, material do salão para imprimir (aviso da entrada, display com
+QR por mesa, cola do garçom), check-in na mesa pelo QR (a comanda abre sozinha), resumo do
+dia para o WhatsApp e proposta gerada logo depois do reset.
 
-A IA entra em dois pontos, e nos dois só escolhe ou escreve:
+A IA entra em três pontos, e nos três só escolhe ou escreve:
 1. Planejador: escolhe alternativas dentro de um cardápio calculado em código.
    Ao aprovar, a proposta vai para `criarCampanha`, como o formulário.
 2. Kit de ativação: escreve texto (script do garçom, mensagem da equipe,
-   cartaz). Nunca número, nunca decisão de dinheiro.
+   aviso da entrada). Nunca número, nunca decisão de dinheiro.
+3. Resumo do dia: reescreve o texto fixo para o WhatsApp. Os números vêm do banco e
+   `conferirResumo` recusa qualquer número que não esteja nos fatos.
+A cola do garçom (dúvidas do cliente na mesa), o recado do turno e o display da mesa não
+usam IA: são texto fixo em código.
 Nada fora do planejador sabe quem criou a campanha.
 
 ## Stack
@@ -104,7 +110,7 @@ app/
                          Hoje = destaque + planejador + grade clicável; Campanhas = kits +
                          cartões de resultado; Configurar = campanha manual + regras
                          (?dia=&inicio=&fim= vem do clique na grade); Demo = telefones + registro
-  salao/page.tsx         salão: "Abrir comanda" (mesa + celular) e "Comandas" (fechar a conta)
+  salao/page.tsx         salão: "Abrir mesa" (mesa + celular) e "Mesas abertas" (fechar a conta)
   api/reset/route.ts     POST: apaga tudo e popula de novo
   api/ocupacao/route.ts  GET: médias por dia da semana × hora
   api/segmentos/route.ts GET: contagem por segmento + contexto da janela
@@ -115,6 +121,13 @@ app/
   api/salao/comandas/[id]               GET: comanda + oferta relida no banco
   api/salao/comandas/[id]/fechar        POST {valor_conta, pessoas, sem_desconto?}: fecha, idempotente
   api/salao/comandas/[id]/consentimento POST {telefone}: telefone novo aceitou ofertas
+  q/[token]/route.ts     GET: QR impresso da mesa; conta o escaneamento e leva a /checkin/[token]
+  checkin/[token]/page.tsx  check-in na mesa (simula a tela do app do iFood; clientes de teste)
+  api/checkin/[token]    POST {escaneamento, telefone}: abre a comanda da mesa (origem "qr")
+  dono/kit/[campanhaId]/imprimir  material da campanha em A4: aviso da entrada e folha da equipe
+  dono/salao/imprimir    material fixo: um display por mesa com o QR de check-in (imprime uma vez)
+  api/kits/[campanhaId]/impresso  POST: o dono abriu a impressão (passo 2 do kit feito)
+  api/resumo             POST: a IA reescreve o resumo do dia (números conferidos)
   api/janelas            GET: janelas candidatas cruas + cardápio enviado ao modelo
   api/planejador         GET: registro de auditoria · POST: gera proposta
   api/planejador/[id]/previa     POST {proposta}: revalida, devolve elegíveis/custo/saldo/bloqueios
@@ -137,7 +150,9 @@ components/
   Projecao.tsx           quadro de retorno esperado (sem estado)
   Tentativas.tsx         lista de tentativas do modelo (sem estado)
   Marca.tsx              logo com o selo "iFood Comer Fora" (server)
-  QrOferta.tsx           QR da página da oferta para a banca escanear (server, pacote qrcode)
+  MaterialSalao.tsx      MaterialDaCampanha e MaterialDasMesas: folhas A4 (dados prontos; testável sem banco)
+  QrMesa.tsx             QR do check-in da mesa 7 no roteiro da aba Demo (server, pacote qrcode)
+  CheckinMesa.tsx, ResumoDia.tsx, BotaoImprimir.tsx   componentes de cliente
 lib/
   supabase/server.ts     cliente com service_role ("server-only")
   dados.ts               leituras no banco, paginar() ("server-only")
@@ -170,11 +185,20 @@ lib/
   ocupacao.ts            cálculo da grade (puro)
   dominio.ts             constantes, datas, fuso, formatação (puro)
   telefone.ts            normalizar e mascarar telefone (puro, roda no navegador)
-  hash.ts                hashTelefone (node:crypto)
+  hash.ts                hashTelefone e tokenDaMesa: HMAC com TELEFONE_SEGREDO (node:crypto)
+  casa.ts                QR da mesa: mesaDoToken, registrarEscaneamento, fazerCheckin,
+                         contasDeTeste, registrarVisitaDoDia, resumoQr ("server-only")
+  cola.ts                colaDeRegras: dúvidas do cliente e a resposta da regra (puro, sem IA)
+  material.ts            carregarMaterialCampanha (kit validado, recado, cola) e
+                         carregarMaterialMesas (QR por mesa) ("server-only")
+  resumo-regras.ts       resumo do dia: template e conferirResumo (puro)
+  resumo.ts              fatosDeHoje, escreverResumo ("server-only")
+  url.ts                 urlBase: endereço público do app a partir da requisição
   seed.ts                gerador determinístico dos dados da demo
   erros.ts               erro → status HTTP
 scripts/check-seed.ts
 scripts/check-numero.ts  npm run test:numero
+scripts/check-kit.ts     npm run test:kit (kit, cola, resumo e token da mesa, sem banco)
 supabase/schema.sql      colar no SQL Editor do Supabase
 ```
 
@@ -212,11 +236,13 @@ supabase/schema.sql      colar no SQL Editor do Supabase
   `on delete cascade`; o id fixo do restaurante impede duplicação em resets
   simultâneos. Tabela nova precisa de FK com cascade até `restaurantes`, ou
   tem que ser limpa explicitamente em `/api/reset`.
-- **Telefone** nunca é gravado em claro: `telefone_hash` = sha256 dos dígitos
-  com DDI (`5511987654321`), via `hashTelefone` em `lib/hash.ts`; use a mesma
-  função para buscar. Só os 4 últimos dígitos ficam em `telefone_final`, para
-  exibir mascarado. Em produção, troque por HMAC com segredo: telefone
-  brasileiro tem poucas combinações e sha256 puro é reversível por força bruta.
+- **Telefone** nunca é gravado em claro: `telefone_hash` = HMAC-SHA256 dos dígitos
+  com DDI (`5511987654321`) com o segredo `TELEFONE_SEGREDO`, via `hashTelefone` em
+  `lib/hash.ts`; use a mesma função para buscar. Sem a variável, vale um segredo fixo de
+  demonstração (o `check:seed` roda sem .env); em produção, defina. Telefone brasileiro
+  tem poucas combinações: sha256 puro se reverte por força bruta, HMAC sem o segredo não.
+  Trocou o segredo? Todos os hashes mudam: rode "Resetar demo". Só os 4 últimos dígitos
+  ficam em `telefone_final`, para exibir mascarado.
 - **Uma porta de entrada para campanha.** `criarCampanha(entrada)` em
   `lib/emissao.ts` recebe um objeto desconhecido, converte com `lerProposta`,
   valida com `validarProposta` e emite. Formulário e planejador chamam a mesma
@@ -310,9 +336,56 @@ supabase/schema.sql      colar no SQL Editor do Supabase
   novo usuário = desconto dado a eles ÷ quantos; cupom honrado = comandas com oferta fechadas
   com desconto ÷ comandas com oferta fechadas; telefone aceito = `telefone_novo` ÷ telefones
   fora da base.
-- **QR da oferta** (aba Demo, `QrOferta`): link absoluto de `/oferta/<token>` montado com o
-  host da requisição, de um telefone de teste sem mesa garantida, de preferência cliente novo.
-  Só aparece depois que há campanha ativa.
+- **Aba Demo = roteiro.** Uma história, um cliente, um QR: (1) mostrar a oferta que o cliente
+  recebeu (link, sem tocar em "Garantir"), (2) QR do check-in da mesa 7 (`QrMesa`), (3) fechar a
+  conta no salão, (4) ver o painel. O cliente é `contasDeTeste(1)[0]`, o mesmo que a tela de
+  check-in mostra primeiro (ordem estável: `criado_em desc, id`). Telefones de teste, registro
+  do planejador e versão ficam recolhidos em "Bastidores". Sem campanha ativa, o roteiro avisa.
+- **Kit = "Preparar a campanha"** (`KitAtivacao`, aba Campanhas). Três passos na ordem em
+  que acontecem: (1) Avisar a equipe: mensagem do grupo em 4 linhas ("Copiar mensagem" marca
+  `entregue_em`), recado do turno para ler em voz alta (`recadoDoTurno`, fixo, ~30 s) e a cola
+  inteira recolhida; (2) Imprimir para o salão: prévia do aviso da entrada e "Imprimir
+  material" (o botão da página de impressão grava `impresso_em`); (3) Na hora da conta: o
+  script, que já aparece no salão. Cada passo tem "Mudar o texto" só com os campos dele (o
+  PATCH manda os quatro). "Pronto: N de 2" conta entregue + impresso; o topo da aba diz
+  quantas campanhas por vir estão preparadas. "Escrever outra versão com IA" fica no rodapé.
+  Seletor de campanha é um `<select>`. Na interface, "mesa" e não "comanda": para o garçom,
+  comanda é o pedido no sistema da casa (o código continua chamando de comanda).
+- **Material impresso**, em dois, porque têm vida diferente. Da campanha
+  (`/dono/kit/[campanhaId]/imprimir`): aviso da entrada (`cartaz_*`) e a folha da equipe
+  (recado do turno, script, as 5 dúvidas principais da cola e o adesivo do caixa). Fixo do
+  salão (`/dono/salao/imprimir`, card "Displays das mesas" em Configurar): um display por mesa
+  com o QR de check-in e o texto `DISPLAY_FIXO` (em código, sem IA: não cita valor nem promete
+  desconto). HTML com `@media print`, sem Chromium no servidor. Mesas = capacidade ÷ 4
+  (`mesasDoRestaurante`). O QR aponta para o host da requisição: imprima do domínio oficial.
+- **Cola do garçom** (`colaDeRegras`, lib/cola.ts): dez dúvidas reais da mesa, cada uma com a
+  resposta da regra e o que fazer. As 5 `principal` (mesa toda e conta dividida, outra promoção,
+  bebida e serviço, maquininha, check-in) vão no papel; o salão e o kit mostram todas ("Dúvidas
+  do cliente"). Sem IA: reescrever regra é reinterpretá-la. `SOMA_COM_PROMOCOES = false`; por
+  isso o fechamento tem "Fechar sem o desconto" para quem preferir outra promoção.
+- **Check-in pelo QR da mesa** (`/q/[token]`, lib/casa.ts). O cliente já usa o iFood: o QR
+  não pede nada que a comanda não faça; ele substitui o garçom digitar o celular. Token fixo
+  por mesa (`tokenDaMesa`, HMAC): o papel impresso sobrevive ao reset e não dá para adivinhar.
+  `/q/[token]` grava em `escaneamentos` só mesa e hora (sem IP, user-agent ou cookie; prévia
+  de link e prefetch não contam, `ehVisitaDeVerdade`) e leva a `/checkin/[token]`, que simula
+  a tela do app do iFood. No produto o cliente está logado; na demo ele escolhe um cliente de
+  teste (`contasDeTeste`: oferta ativa, sem comanda aberta, telefone regenerado do seed) ou
+  digita um número inventado. `fazerCheckin` chama a mesma `abrirComanda` do salão com a mesa
+  do QR e `origem = 'qr'`: oferta, vaga e teto passam pelas regras de sempre; mesa ocupada
+  pede para chamar o garçom. Telefone fora da base: a tela pergunta o aceite, como o salão.
+  A lista "Comandas" do salão se atualiza a cada 5 s e marca "check-in pelo app". O QR não
+  cria desconto: só leva a oferta que o cliente já tem. Mede alcance por mesa; o efeito das
+  campanhas continua medido pelo controle. O reset grava 46 escaneamentos dos últimos 21 dias,
+  cerca de 1 em 3 com check-in e comanda já fechada (`gerarEscaneamentos`, determinístico).
+  A aba Demo tem o QR da mesa 7 (`QrMesa`), para a banca escanear sem o papel.
+- **Resumo do dia** (bloco no Hoje, lib/resumo*.ts): `fatosDeHoje` lê do banco comandas,
+  resgates (novos do delivery e da região) e QR desde 0h; `resumoTemplate` monta o texto fixo.
+  "Escrever com IA" (`POST /api/resumo`) pede uma reescrita em tom de WhatsApp;
+  `conferirResumo` recusa número fora dos fatos, propaganda, marcador e texto longo. Falhou
+  duas vezes, sem chave ou sem cota: fica o texto fixo, com o motivo.
+- **Proposta pronta depois do reset.** "Resetar demo" chama `POST /api/planejador` em seguida,
+  numa requisição própria. A apresentação abre com uma proposta já gerada; se o modelo falhar,
+  a regra fixa entra e o selo diz isso. O reset nunca falha por causa do modelo.
 - **Salão** tem três respostas e só três: `ativo`, `nenhum`, `resgatado`.
   Telefone que não existe no banco é `nenhum`, igual a cliente sem benefício.
   Telefone sempre mascarado (`mascararTelefone`, formato `(11) 9••••-••41`).
@@ -712,7 +785,8 @@ resposta "já usado" no salão.
 | cartaz_linha | text | |
 | modelo | text null | null = template fixo |
 | criado_em | timestamptz | |
-| entregue_em † | timestamptz null | quando o dono copiou a mensagem da equipe |
+| entregue_em † | timestamptz null | quando o dono copiou a mensagem da equipe (passo 1) |
+| impresso_em † | timestamptz null | quando o dono abriu a impressão do material (passo 2) |
 
 ### comandas †
 | coluna | tipo | nota |
@@ -725,10 +799,23 @@ resposta "já usado" no salão.
 | telefone_final | char(4) | últimos 4 dígitos |
 | telefone_novo | boolean | não estava na base e aceitou entrar |
 | consentimento | boolean | aceitou receber ofertas do Comer Fora |
+| origem | text | `salao` (garçom digitou) \| `qr` (check-in pelo QR da mesa) |
 | status | text | `aberta` \| `fechada` |
 | aberta_em, fechada_em | timestamptz | `fechada_em` só quando fechada |
 | valor_conta, desconto | numeric(10,2) null | gravados no fechamento |
 | pessoas | smallint null | 1 a 20 |
+
+### escaneamentos †
+| coluna | tipo | nota |
+|---|---|---|
+| id | uuid pk | vai na URL do check-in, para marcar qual escaneamento virou comanda |
+| restaurante_id | uuid fk → restaurantes, cascade | |
+| mesa | smallint 1–999 | |
+| criado_em | timestamptz | |
+| checkin_em | timestamptz null | quando fez check-in |
+| comanda_id | uuid null fk → comandas, set null | a comanda que o check-in abriu |
+
+Índice: `(restaurante_id, criado_em desc)`.
 
 ### controles †
 `(campanha_id, cliente_id)` pk, fk com cascade. Sorteados para não receber.
@@ -771,3 +858,8 @@ Execução só para `service_role`.
   mesa já tem comanda aberta. `GET /api/salao/comandas` → `{comandas}`.
 - `POST /api/salao/comandas/[id]/fechar {valor_conta, pessoas, sem_desconto?}` → `{ok, novo,
   mesa, valorConta, desconto, aPagar}`; 409 com `mensagem` se a oferta não vale mais.
+- `GET /q/[token]` → 303 para `/checkin/[token]?e=<escaneamento>` (token de mesa) ou `/`.
+- `POST /api/checkin/[token] {escaneamento, telefone}` → `{comanda, consulta, jaAberta}`, como
+  abrir pelo salão; 400 com telefone inválido ou mesa ocupada.
+- `POST /api/resumo` → `{texto, origem: "modelo" | "fixo", modelo, aviso}`.
+- `POST /api/kits/[campanhaId]/impresso` → `{ok}`; grava `impresso_em` uma vez.

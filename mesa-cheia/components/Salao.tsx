@@ -102,7 +102,7 @@ export function Salao() {
       setMesaTocada(false);
       recarregar();
     } catch (e) {
-      setEstado({ fase: "falha", mensagem: e instanceof Error ? e.message : "Falha ao abrir a comanda" });
+      setEstado({ fase: "falha", mensagem: e instanceof Error ? e.message : "Falha ao abrir a mesa" });
     }
   }
 
@@ -189,14 +189,22 @@ export function Salao() {
 
   const ativoNaConta = estado.fase === "conta" && estado.d.consulta.tipo === "ativo";
 
+  // Na lista de comandas, atualiza a cada 5 s: quem faz check-in pelo QR da mesa aparece sozinho.
+  const naLista = aba === "comandas" && estado.fase === "lista";
+  useEffect(() => {
+    if (!naLista) return;
+    const t = setInterval(recarregar, 5000);
+    return () => clearInterval(t);
+  }, [naLista, recarregar]);
+
   return (
     <div className={`salao ${ativoNaConta ? "com-beneficio" : ""}`}>
       <div className="salao-modo" role="group" aria-label="O que fazer">
         <button type="button" aria-pressed={aba === "abrir"} onClick={() => setAba("abrir")}>
-          Abrir comanda
+          Abrir mesa
         </button>
         <button type="button" aria-pressed={aba === "comandas"} onClick={() => setAba("comandas")}>
-          Comandas{comandas.length > 0 && <span className="salao-qtd">{comandas.length}</span>}
+          Mesas abertas{comandas.length > 0 && <span className="salao-qtd">{comandas.length}</span>}
         </button>
       </div>
 
@@ -216,12 +224,12 @@ export function Salao() {
               }}
             />
           </div>
-          <p className="visor-rotulo">Celular do cliente: abre a comanda e garante a oferta, se ele tiver</p>
+          <p className="visor-rotulo">Celular do cliente: abre a mesa e garante a oferta, se ele tiver</p>
           <Visor digitos={digitos} compacto={false} />
           {estado.fase === "digitando" && digitos.length < 11 && (
-            <p className="salao-status">A comanda abre sozinha no 11º dígito</p>
+            <p className="salao-status">A mesa abre sozinha no 11º dígito</p>
           )}
-          {estado.fase === "abrindo" && <p className="salao-status">Abrindo a comanda…</p>}
+          {estado.fase === "abrindo" && <p className="salao-status">Abrindo a mesa…</p>}
           {estado.fase === "falha" && (
             <p className="salao-status">
               {estado.mensagem}{" "}
@@ -273,7 +281,7 @@ export function Salao() {
         <>
           <p className="salao-status">{estado.mensagem}</p>
           <button className="botao-grande" onClick={voltarALista}>
-            Voltar às comandas
+            Voltar às mesas
           </button>
         </>
       )}
@@ -291,7 +299,7 @@ export function Salao() {
           <CartaoFechado f={estado.f} nome={estado.nome} />
           <div className="espaco" />
           <button className="botao-grande claro" onClick={voltarALista}>
-            Voltar às comandas
+            Voltar às mesas
           </button>
         </>
       )}
@@ -354,7 +362,7 @@ function ComandaAberta({
           </>
         ) : (
           <>
-            <p className="cartao-destaque cartao-destaque-neutro">Comanda aberta</p>
+            <p className="cartao-destaque cartao-destaque-neutro">Mesa aberta</p>
             <p className="cartao-linha">
               {consulta.tipo === "resgatado"
                 ? "A oferta deste telefone já foi usada."
@@ -367,6 +375,7 @@ function ComandaAberta({
       </div>
 
       {consulta.tipo === "ativo" && <Fala texto={falaChegada(consulta.reserva, consulta.beneficio)} />}
+      {consulta.tipo === "ativo" && <Cola linhas={consulta.cola} />}
       {consulta.tipo === "nenhum" && !foraDaBase && (
         <Fala texto={consulta.motivo === "sem_vaga" ? FALA_SEM_VAGA : FALA_SEM_BENEFICIO} />
       )}
@@ -391,10 +400,10 @@ function ComandaAberta({
       )}
       {c.telefoneNovo && <p className="salao-status verde">Cadastrado. As próximas ofertas chegam no iFood dele.</p>}
       {foraDaBase && aceite === "recusou" && (
-        <p className="salao-status">Tudo bem. A comanda segue aberta só com os 4 últimos dígitos.</p>
+        <p className="salao-status">Tudo bem. A mesa segue aberta só com os 4 últimos dígitos.</p>
       )}
 
-      <p className="salao-status">Na hora da conta, toque na mesa {c.mesa} em “Comandas”.</p>
+      <p className="salao-status">Na hora da conta, toque na mesa {c.mesa} em “Mesas abertas”.</p>
       <div className="espaco" />
       <button className="botao-grande claro" onClick={aoNova}>
         Nova comanda
@@ -416,11 +425,11 @@ function ListaComandas({
     return (
       <>
         <div className="cartao neutro">
-          <p>Nenhuma comanda aberta.</p>
+          <p>Nenhuma mesa aberta.</p>
         </div>
         <div className="espaco" />
         <button className="botao-grande primario" onClick={aoAbrir}>
-          Abrir comanda
+          Abrir mesa
         </button>
       </>
     );
@@ -434,7 +443,10 @@ function ListaComandas({
               {c.mesa}
             </span>
             <span className="comanda-info">
-              <b>{c.nome ?? "Telefone novo"}</b>
+              <b>
+                {c.nome ?? "Telefone novo"}
+                {c.origem === "qr" && <span className="comanda-qr">check-in pelo app</span>}
+              </b>
               <span className="mono">{c.telefone}</span>
               <small>aberta às {soHora.format(new Date(c.abertaEm))}</small>
             </span>
@@ -509,7 +521,7 @@ function CartaoConta({
             <>
               <p className="cartao-destaque">{ativo.beneficio}</p>
               <p className="cartao-linha">
-                Garantido na abertura da comanda · código <b className="mono">{ativo.codigo}</b>
+                Garantido ao abrir a mesa · código <b className="mono">{ativo.codigo}</b>
               </p>
             </>
           ) : (
@@ -560,15 +572,39 @@ function CartaoConta({
       </div>
 
       {ativo && !semOferta && ativo.script && <Fala texto={ativo.script} />}
+      {ativo && !semOferta && <Cola linhas={ativo.cola} />}
 
       <div className="espaco" />
       <button className="botao-grande primario" onClick={fechar} disabled={!podeFechar}>
         {enviando ? "Fechando…" : ativo && !semOferta ? "Aplicar e fechar a conta" : "Fechar a conta"}
       </button>
+      {ativo && !semOferta && (
+        <button type="button" className="link salao-sem-desconto" onClick={() => setSemOferta(true)} disabled={enviando}>
+          Fechar sem o desconto (o cliente preferiu outra promoção)
+        </button>
+      )}
       <button className="botao-grande" onClick={aoVoltar} disabled={enviando}>
         Voltar
       </button>
     </>
+  );
+}
+
+/** Dúvidas que o cliente faz na mesa, com a resposta da regra. Fechada até o garçom precisar. */
+function Cola({ linhas }: { linhas: { pergunta: string; resposta: string }[] }) {
+  if (!linhas?.length) return null;
+  return (
+    <details className="cola">
+      <summary>Dúvidas do cliente · {linhas.length} respostas prontas</summary>
+      <dl>
+        {linhas.map((l) => (
+          <div key={l.pergunta}>
+            <dt>{l.pergunta}</dt>
+            <dd>{l.resposta}</dd>
+          </div>
+        ))}
+      </dl>
+    </details>
   );
 }
 

@@ -6,7 +6,8 @@ import { carregarKits, kitAtual } from "./kit";
 import { carregarRegras, carregarRestaurante, encerrarPorTeto, expirarVencidos, lerCampanha, lerResgate } from "./dados";
 import { tetoEsgotado, valorDaVaga } from "./projecao";
 import { guardarVaga, situacaoTeto } from "./vagas";
-import { RESTAURANTE_DEMO_ID, agoraNoFuso, formatarValidade, somarDias } from "./dominio";
+import { RESTAURANTE_DEMO_ID, agoraNoFuso, formatarHora, formatarValidade, somarDias } from "./dominio";
+import { colaDeRegras, type LinhaCola } from "./cola";
 import { hashTelefone } from "./hash";
 import { normalizarTelefone } from "./telefone";
 import { lerCampoNumero } from "./numero";
@@ -35,6 +36,7 @@ export type RespostaConsulta =
       calculo: { tipo: TipoBeneficio; valor: number; limite_por_conta: number | null; descontoMax: number; tetoRestante: number };
       // Vaga garantida: confirmou pela oferta, ou foi guardada agora, na chegada.
       reserva: { origem: "confirmacao" | "chegada"; ate: string; agora: boolean };
+      cola: LinhaCola[];          // dúvidas do cliente na mesa, respondidas pela regra (sem IA)
     }
   | { tipo: "nenhum"; motivo?: "sem_vaga" }
   | { tipo: "resgatado"; nome: string; resgatadoEm: string; valorConta: number; desconto: number };
@@ -136,13 +138,15 @@ export async function consultarCliente(cliente: { id: string; nome: string }, id
       reserva = { origem: "chegada", ate: fimDaProximaOcorrencia(c), agora: r === "reservado" };
     }
     const { gasto, garantidas } = await situacaoTeto(c.id, b.id);
+    const beneficio = textoBeneficio(c.tipo, c.valor, c.limite_por_conta);
+    const validade = formatarValidade(ocorrencias(c.data_janela, c.semanas), c.hora_inicio, c.hora_fim);
     return {
       tipo: "ativo",
       beneficioId: b.id,
       nome: cliente.nome,
       codigo: b.codigo,
-      beneficio: textoBeneficio(c.tipo, c.valor, c.limite_por_conta),
-      validade: formatarValidade(ocorrencias(c.data_janela, c.semanas), c.hora_inicio, c.hora_fim),
+      beneficio,
+      validade,
       antesDaJanela: new Date(b.valido_de).getTime() > agora,
       script: kit.has(c.id) ? aplicarNome(kitAtual(kit.get(c.id)!, c, restaurante).script_garcom, cliente.nome) : null,
       // O que esta mesa pode levar: o teto menos o gasto e as vagas guardadas por outras.
@@ -154,6 +158,7 @@ export async function consultarCliente(cliente: { id: string; nome: string }, id
         tetoRestante: c.teto - gasto - garantidas * vaga,
       },
       reserva,
+      cola: colaDeRegras({ beneficio, validade, horaFim: formatarHora(c.hora_fim), descontoMax: regras.desconto_max }),
     };
   }
 

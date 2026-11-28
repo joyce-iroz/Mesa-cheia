@@ -3,7 +3,8 @@ import "server-only";
 // oferta, a vaga fica guardada ali (consultarCliente). Na conta, o garçom toca na mesa e o
 // desconto sai do mesmo aplicarBeneficio de sempre. Consulta direta ao banco, sem LLM.
 import { supabaseServidor } from "./supabase/server";
-import { RESTAURANTE_DEMO_ID, agoraNoFuso } from "./dominio";
+import { RESTAURANTE_DEMO_ID } from "./dominio";
+import { registrarVisitaDoDia } from "./casa";
 import { lerCampoNumero } from "./numero";
 import { mascararPorFinal } from "./telefone";
 import { textoBeneficio, type TipoBeneficio } from "./campanha";
@@ -24,6 +25,7 @@ export type ComandaView = {
   abertaEm: string;
   telefoneNovo: boolean;
   consentimento: boolean;
+  origem: "salao" | "qr"; // garçom digitou ou o cliente fez check-in pelo QR da mesa
 };
 
 export type ComandaFechada = {
@@ -36,7 +38,7 @@ export type ComandaFechada = {
 };
 
 const COLUNAS =
-  "id, mesa, cliente_id, beneficio_id, telefone_final, telefone_novo, consentimento, status, aberta_em, valor_conta, desconto, pessoas, " +
+  "id, mesa, cliente_id, beneficio_id, telefone_final, telefone_novo, consentimento, origem, status, aberta_em, valor_conta, desconto, pessoas, " +
   "clientes(nome), beneficios(campanhas(tipo, valor, limite_por_conta))";
 
 type Linha = {
@@ -47,6 +49,7 @@ type Linha = {
   telefone_final: string;
   telefone_novo: boolean;
   consentimento: boolean;
+  origem: "salao" | "qr";
   status: "aberta" | "fechada";
   aberta_em: string;
   valor_conta: string | number | null;
@@ -67,6 +70,7 @@ function ver(l: Linha): ComandaView {
     abertaEm: l.aberta_em,
     telefoneNovo: l.telefone_novo,
     consentimento: l.consentimento,
+    origem: l.origem ?? "salao",
   };
 }
 
@@ -109,7 +113,12 @@ export type RespostaAbertura = {
  * Abre a comanda da mesa para um telefone. Se o cliente tem oferta, a consulta guarda a vaga
  * agora: ele não perde o desconto se as vagas acabarem enquanto come.
  */
-export async function abrirComanda(telefone: unknown, mesaEntrada: unknown, restauranteId = RESTAURANTE_DEMO_ID): Promise<RespostaAbertura> {
+export async function abrirComanda(
+  telefone: unknown,
+  mesaEntrada: unknown,
+  origem: "salao" | "qr" = "salao",
+  restauranteId = RESTAURANTE_DEMO_ID,
+): Promise<RespostaAbertura> {
   const mesa = lerMesa(mesaEntrada);
   const { digitos, cliente } = await clientePorTelefone(String(telefone ?? ""), restauranteId);
   const db = supabaseServidor();
@@ -134,7 +143,12 @@ export async function abrirComanda(telefone: unknown, mesaEntrada: unknown, rest
     .eq("status", "aberta")
     .maybeSingle();
   if (e1) throw e1;
-  if (ocupada) throw new EntradaInvalidaError(`A mesa ${mesa} já tem comanda aberta. Feche a dela ou escolha outra mesa.`);
+  if (ocupada)
+    throw new EntradaInvalidaError(
+      origem === "qr"
+        ? `A mesa ${mesa} já está aberta para outra pessoa. Chame o garçom: ele abre a sua pelo celular.`
+        : `A mesa ${mesa} já está aberta. Feche a conta dela ou escolha outra mesa.`,
+    );
 
   const consulta: RespostaConsulta = cliente ? await consultarCliente(cliente, restauranteId) : { tipo: "nenhum" };
   const { data, error } = await db
@@ -147,11 +161,12 @@ export async function abrirComanda(telefone: unknown, mesaEntrada: unknown, rest
       telefone_final: digitos.slice(-4),
       // Cliente que já está na base aceitou as ofertas antes (é de lá que elas vêm).
       consentimento: !!cliente,
+      origem,
     })
     .select(COLUNAS)
     .single();
   if (error) {
-    if (error.code === "23505") throw new EntradaInvalidaError(`A mesa ${mesa} acabou de receber outra comanda. Escolha outra mesa.`);
+    if (error.code === "23505") throw new EntradaInvalidaError(`A mesa ${mesa} acabou de ser aberta por outra pessoa. Escolha outra mesa.`);
     throw error;
   }
   return { comanda: ver(data as unknown as Linha), consulta, jaAberta: false };
@@ -269,18 +284,7 @@ export async function fecharComanda(
   if (!data) return resumoFechada((await carregar(linha.id, restauranteId))!, false);
 
   // Sem resgate, a visita do cliente conhecido entra aqui (o resgate já grava a dele).
-  if (linha.cliente_id && !resgatou) {
-    const agora = agoraNoFuso();
-    const { error: ev } = await db
-      .from("visitas")
-      .insert({ restaurante_id: restauranteId, cliente_id: linha.cliente_id, data: agora.data, hora: agora.hora });
-    if (ev) throw ev;
-    const { data: cl } = await db.from("clientes").select("visitas").eq("id", linha.cliente_id).single();
-    await db
-      .from("clientes")
-      .update({ visitas: Number((cl as { visitas: number } | null)?.visitas ?? 0) + 1, ultima_visita: agora.data })
-      .eq("id", linha.cliente_id);
-  }
+  if (linha.cliente_id && !resgatou) await registrarVisitaDoDia(linha.cliente_id, restauranteId);
   return resumoFechada(data as unknown as Linha, true);
 }
 

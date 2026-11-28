@@ -2,7 +2,8 @@ import { NextResponse } from "next/server";
 import { supabaseServidor } from "@/lib/supabase/server";
 import { hojeNoFuso } from "@/lib/dominio";
 import { randomUUID } from "node:crypto";
-import { REGRAS_DEMO, RESTAURANTE_DEMO, gerarClientesCompletos, gerarOcupacao } from "@/lib/seed";
+import { REGRAS_DEMO, RESTAURANTE_DEMO, gerarClientesCompletos, gerarEscaneamentos, gerarOcupacao } from "@/lib/seed";
+import { mesasDoRestaurante } from "@/lib/dominio";
 import { gerarHistorico } from "@/lib/seed-historico";
 import { descreverErro } from "@/lib/erros";
 
@@ -65,12 +66,22 @@ export async function POST() {
     const falha2 = etapa2.find((r) => r.error);
     if (falha2?.error) throw falha2.error;
 
+    // QR das mesas: histórico curto de escaneamentos e check-ins (comandas já fechadas).
+    const qr = gerarEscaneamentos(
+      hoje,
+      mesasDoRestaurante(RESTAURANTE_DEMO.capacidade),
+      gerados.filter((g) => g.linha.origem === "salao").map((g) => ({ id: g.id, telefone_final: g.linha.telefone_final })),
+      () => randomUUID(),
+    );
     const etapa3 = await Promise.all([
       db.from("resgates").insert(historico.resgates),
       db.from("controles").insert(historico.controles),
+      db.from("comandas").insert(qr.comandas),
     ]);
     const falha3 = etapa3.find((r) => r.error);
     if (falha3?.error) throw falha3.error;
+    const qrEsc = await db.from("escaneamentos").insert(qr.escaneamentos);
+    if (qrEsc.error) throw qrEsc.error;
 
     return NextResponse.json({
       ok: true,

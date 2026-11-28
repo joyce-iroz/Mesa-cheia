@@ -17,6 +17,17 @@ export type TextosKit = {
   cartaz_linha: string;
 };
 
+export const CAMPOS_KIT = ["script_garcom", "mensagem_equipe", "cartaz_titulo", "cartaz_linha"] as const;
+
+/**
+ * Display da mesa: material fixo do salão, impresso uma vez (o QR é da mesa, não da campanha).
+ * Lido por todos os que sentam: não cita valor nem promete desconto; quem tem oferta reconhece.
+ */
+export const DISPLAY_FIXO = {
+  titulo: "Recebeu oferta do iFood?",
+  linha: "Aponte a câmera aqui e faça check-in pelo iFood Comer Fora. A oferta entra sozinha na sua conta.",
+};
+
 export type EntradaKit = {
   restaurante: { nome: string; cozinha: string; ticket_medio: number };
   janela: string;      // "terça, 18h30 às 20h"
@@ -199,6 +210,7 @@ export function conferirEspecifico(
   if (!/receb|convite/.test(aviso)) erros.push(`o aviso na entrada fala com quem recebeu a mensagem (ex.: "Recebeu nossa mensagem?")`);
   if (!/cheg|entrada/.test(aviso)) erros.push(`o aviso na entrada diz para avisar na chegada`);
 
+
   // Mensagem da equipe: os dois momentos, a tela decide quem tem desconto.
   const equipe = baixo(kit.mensagem_equipe);
   if (!equipe.includes("receb")) erros.push(`mensagem_equipe precisa dizer que só quem recebeu a oferta tem desconto`);
@@ -226,7 +238,7 @@ export function validarKit(
   if (!o || typeof o !== "object" || Array.isArray(o)) return { ok: false, erros: ["a resposta precisa ser um objeto JSON"] };
   const r = o as Record<string, unknown>;
   const erros: string[] = [];
-  const campos = ["script_garcom", "mensagem_equipe", "cartaz_titulo", "cartaz_linha"] as const;
+  const campos = CAMPOS_KIT;
   for (const c of campos) {
     if (typeof r[c] !== "string" || !(r[c] as string).trim()) erros.push(`${c} precisa ser texto não vazio`);
     else if ((r[c] as string).length > MAX_CARACTERES) erros.push(`${c} passa de ${MAX_CARACTERES} caracteres`);
@@ -244,46 +256,70 @@ export function validarKit(
   return { ok: true, kit };
 }
 
+const CHEGADA = "Recebeu nossa mensagem? Fale na chegada ou faça check-in pelo QR da mesa.";
+
+/** Quem recebeu a oferta, dito do jeito que a equipe fala. */
+const QUEM_CURTO: Record<Segmento, (cozinha: string) => string> = {
+  frequenta_janela: () => "quem já costuma vir nesse horário",
+  frequenta_outras: () => "cliente da casa que vem em outros dias",
+  delivery_nunca_veio: () => "quem pede nosso delivery e nunca veio",
+  sumiu_60_dias: () => "quem não vem há mais de dois meses",
+  cozinha_similar: (cozinha) => `quem pede comida ${cozinha} por perto e nunca veio`,
+};
+
+/**
+ * Recado do turno: quatro frases para o gerente ler em voz alta antes de abrir, em cerca de 30 s.
+ * Texto fixo em código (sem IA): é o que a equipe precisa ouvir, igual em toda campanha do público.
+ */
+export function recadoDoTurno(e: EntradaKit): string {
+  return [
+    `Hoje, ${e.dia}, das ${e.hora_inicio} às ${e.hora_fim}, tem oferta para ${QUEM_CURTO[e.publico.segmento](e.restaurante.cozinha)}.`,
+    `Quem falar da mensagem, a gente abre a mesa no app; quem fez check-in pelo QR já aparece lá.`,
+    `Na conta, a tela diz se tem desconto e o que falar.`,
+    `Quem não está na tela não tem, e a gente não discute: a tela também mostra o que dizer.`,
+  ].join(" ");
+}
+
 /** Kit de texto fixo quando o modelo falha duas vezes ou não está configurado. Um por público. */
 export function kitTemplate(e: EntradaKit): TextosKit {
   const b = e.beneficio;
   const num = artigoDia(e.dia);
   const porPublico: Record<Segmento, { script: string; titulo: string; linha: string }> = {
     frequenta_janela: {
-      script: `Você é de vir na ${e.dia}, né? Por isso hoje sua conta tem ${b}. Posso aplicar?`,
+      script: `Você sempre vem na ${e.dia}, né? Hoje sua conta já tem ${b} por isso. Posso aplicar?`,
       titulo: `Cliente de ${e.dia}?`,
-      linha: "Recebeu nossa mensagem? Avise na chegada que a gente confere.",
+      linha: CHEGADA,
     },
     frequenta_outras: {
-      script: `Que bom te ver aqui ${num} ${e.dia}. Por ter vindo nesse horário, sua conta tem ${b}. Posso aplicar?`,
+      script: `Que bom te ver aqui ${num} ${e.dia}! Por ter vindo nesse horário, sua conta tem ${b}. Posso aplicar?`,
       titulo: `Veio ${num} ${e.dia}?`,
-      linha: "Recebeu nossa mensagem? Avise na chegada que a gente confere.",
+      linha: CHEGADA,
     },
     delivery_nunca_veio: {
-      script: `Você já conhecia nossa comida pelo delivery, né? Para a primeira vez no salão, sua conta tem ${b}. Posso aplicar?`,
+      script: `Primeira vez no salão depois de tanto pedido no delivery, né? Sua conta tem ${b} por isso. Posso aplicar?`,
       titulo: "Primeira vez no salão?",
-      linha: "Pede nosso delivery e recebeu a mensagem? Avise na chegada que a gente confere.",
+      linha: "Pede nosso delivery e recebeu a mensagem? Fale na chegada ou faça check-in pelo QR da mesa.",
     },
     sumiu_60_dias: {
-      script: `Que bom te ver de volta. Para marcar a volta, sua conta tem ${b}. Posso aplicar?`,
+      script: `Que bom te ver de novo! Você recebeu ${b} nessa conta. Posso aplicar?`,
       titulo: "Que bom te ver de volta",
-      linha: "Recebeu nossa mensagem? Avise na chegada que a gente confere.",
+      linha: CHEGADA,
     },
     cozinha_similar: {
-      script: `Primeira vez aqui na casa, né? Que bom que veio. Para essa primeira visita, sua conta tem ${b}. Posso aplicar?`,
+      script: `Primeira vez aqui na casa, né? Que bom que veio. Sua conta tem ${b} nessa primeira visita. Posso aplicar?`,
       titulo: "Primeira vez aqui?",
-      linha: "Recebeu nosso convite? Avise na chegada que a gente confere.",
+      linha: "Recebeu nosso convite? Fale na chegada ou faça check-in pelo QR da mesa.",
     },
   };
   const t = porPublico[e.publico.segmento];
   return {
     script_garcom: t.script,
-    mensagem_equipe:
-      `Pessoal, campanha ${e.janela}: ${b} só para quem recebeu a oferta (${e.publico.quem}). ` +
-      `Começa ${e.dia} às ${e.hora_inicio}. As vagas são limitadas e quem confirmou pela mensagem já tem a mesa garantida. ` +
-      `Na chegada: abram a comanda da mesa pelo celular do cliente, em "Abrir comanda", e leiam a frase que aparece. ` +
-      `Na conta: em "Comandas", toquem na mesa, leiam a frase da tela e toquem em "Aplicar e fechar a conta". ` +
-      `Só tem desconto quem aparece na tela; para quem não aparece, a tela também mostra o que dizer.`,
+    mensagem_equipe: [
+      `Pessoal, ${e.janela}: ${b} para ${QUEM_CURTO[e.publico.segmento](e.restaurante.cozinha)}. Só vale para quem recebeu a oferta, e as vagas são limitadas.`,
+      `Na chegada: falou da mensagem? Abram a mesa no app Mesa Cheia com o celular dele. Quem fez check-in pelo QR já aparece lá.`,
+      `Na conta: toquem na mesa, leiam a frase da tela e apliquem.`,
+      `Quem não aparece na tela não tem desconto; a tela mostra o que dizer.`,
+    ].join("\n"),
     cartaz_titulo: t.titulo,
     cartaz_linha: t.linha,
   };

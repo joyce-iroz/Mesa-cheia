@@ -6,6 +6,7 @@
 drop function if exists resgatar_beneficio(uuid, numeric, numeric, boolean, date, smallint);
 drop function if exists resgatar_beneficio(uuid, numeric, numeric, boolean, date, smallint, smallint);
 drop function if exists reservar_beneficio(uuid, text, timestamptz, numeric);
+drop table if exists escaneamentos cascade;
 drop table if exists comandas cascade;
 drop table if exists leads cascade;
 drop table if exists controles cascade;
@@ -170,7 +171,8 @@ create table kits (
   cartaz_linha     text not null,
   modelo           text,                      -- null = montado por template fixo
   criado_em        timestamptz not null default now(),
-  entregue_em      timestamptz                -- † quando o dono copiou a mensagem para a equipe
+  entregue_em      timestamptz,               -- † quando o dono copiou a mensagem para a equipe
+  impresso_em      timestamptz                -- † quando o dono abriu a impressão do material da campanha
 );
 
 -- Planejador de campanhas (IA). Só auditoria: campanhas não sabem quem as criou.
@@ -220,6 +222,7 @@ create table comandas (
   telefone_final  char(4) not null,
   telefone_novo   boolean not null default false,  -- não estava na base e aceitou entrar
   consentimento   boolean not null default false,  -- aceitou receber ofertas do Comer Fora
+  origem          text not null default 'salao' check (origem in ('salao', 'qr')),  -- garçom digitou ou check-in pelo QR
   status          text not null default 'aberta' check (status in ('aberta', 'fechada')),
   aberta_em       timestamptz not null default now(),
   fechada_em      timestamptz,
@@ -233,6 +236,19 @@ create table comandas (
 create unique index comandas_mesa_aberta_idx on comandas (restaurante_id, mesa) where status = 'aberta';
 create unique index comandas_beneficio_aberta_idx on comandas (beneficio_id) where status = 'aberta' and beneficio_id is not null;
 create index comandas_periodo_idx on comandas (restaurante_id, aberta_em desc);
+
+-- QR da mesa (display impresso): check-in pelo iFood. O token é fixo por mesa (HMAC do servidor,
+-- lib/hash.ts), então o papel impresso sobrevive ao reset. Sem IP, user-agent nem cookie: só mesa e
+-- hora. Quem faz check-in abre a comanda da mesa; a linha guarda quando e qual comanda.
+create table escaneamentos (
+  id              uuid primary key default gen_random_uuid(),
+  restaurante_id  uuid not null references restaurantes(id) on delete cascade,
+  mesa            smallint not null check (mesa between 1 and 999),
+  criado_em       timestamptz not null default now(),
+  checkin_em      timestamptz,
+  comanda_id      uuid references comandas(id) on delete set null
+);
+create index escaneamentos_periodo_idx on escaneamentos (restaurante_id, criado_em desc);
 
 create table regras (
   restaurante_id      uuid primary key references restaurantes(id) on delete cascade,
@@ -256,6 +272,7 @@ alter table kits enable row level security;
 alter table controles enable row level security;
 alter table leads enable row level security;
 alter table comandas enable row level security;
+alter table escaneamentos enable row level security;
 alter table planejamento_tentativas enable row level security;
 alter table regras       enable row level security;
 

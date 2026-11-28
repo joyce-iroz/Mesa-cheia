@@ -11,6 +11,7 @@ import { cadeirasRecuperadas, resumirCampanha, type LinhaResultado } from "./res
 import { gerarClientesCompletos } from "./seed";
 import { formatarTelefoneCompleto, mascararPorFinal } from "./telefone";
 import { resumoComandas } from "./comanda";
+import { resumoQr, type SalaoQr } from "./casa";
 
 export type BeneficioPainel = {
   nome: string;
@@ -65,10 +66,14 @@ export type ParaIfood = {
   fechadasComOferta: number;
   telefonesNovos: number;      // telefones fora da base que aceitaram entrar
   foraDaBase: number;          // telefones fora da base, aceitando ou não
+  qrEscaneamentos: number;     // QR das mesas escaneados
+  qrCheckins: number;          // delas, quantas viraram check-in (comanda aberta pelo QR)
+  qrComOferta: number;         // check-ins que abriram a comanda com oferta garantida
 };
 
 export async function carregarPainel(id = RESTAURANTE_DEMO_ID): Promise<{
   ifood: ParaIfood;
+  qr: SalaoQr;
   campanhas: CampanhaPainel[];
   telefonesTeste: TelefoneTeste[];
   jaResgataram: TelefoneResgatado[];
@@ -205,7 +210,7 @@ export async function carregarPainel(id = RESTAURANTE_DEMO_ID): Promise<{
     descontoAquisicao += r.desconto;
   }
   const adquiridos = delivery.size + regiao.size;
-  const salao = await resumoComandas(desde, id);
+  const [salao, qr] = await Promise.all([resumoComandas(desde, id), resumoQr(desde, id)]);
   const ifood: ParaIfood = {
     deliveryNoSalao: delivery.size,
     regiaoNoSalao: regiao.size,
@@ -216,6 +221,9 @@ export async function carregarPainel(id = RESTAURANTE_DEMO_ID): Promise<{
     fechadasComOferta: salao.fechadasComOferta,
     telefonesNovos: salao.telefonesNovos,
     foraDaBase: salao.foraDaBase,
+    qrEscaneamentos: qr.escaneamentos,
+    qrCheckins: qr.checkins,
+    qrComOferta: qr.comOferta,
   };
 
   const receitaNova30d =
@@ -223,6 +231,7 @@ export async function carregarPainel(id = RESTAURANTE_DEMO_ID): Promise<{
 
   return {
     ifood,
+    qr,
     campanhas: linhas,
     telefonesTeste,
     jaResgataram,
