@@ -7,7 +7,7 @@ export default function PaginaSalao() {
       <div className="salao-topo">
         <div>
           <h1>Salão</h1>
-          <span>Cantina do Bairro</span>
+          <span>Cantina do Bairro · iFood Comer Fora</span>
         </div>
         <Link href="/">Trocar papel</Link>
       </div>

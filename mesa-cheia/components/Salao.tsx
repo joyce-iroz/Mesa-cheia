@@ -1,92 +1,132 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { calcularDesconto } from "@/lib/campanha";
 import { FUSO, formatarMoeda } from "@/lib/dominio";
 import { mascararTelefone } from "@/lib/telefone";
 import { formatarNumeroBR, lerNumeroBR } from "@/lib/numero";
 import { FALA_SEM_BENEFICIO, FALA_SEM_VAGA, falaChegada, falaJaUsado } from "@/lib/kit-regras";
-import type { RespostaConsulta, RespostaResgate } from "@/lib/resgate";
+import type { RespostaConsulta } from "@/lib/resgate";
+import type { ComandaView, DetalheComanda, RespostaAbertura } from "@/lib/comanda";
+
+// Comanda aberta pelo celular: o garçom digita mesa e telefone uma vez, na chegada. A oferta
+// do cliente (se houver) fica garantida ali. Na conta, ele toca na mesa: não digita de novo.
+
+type Fechamento = { mesa: number; valorConta: number; desconto: number; aPagar: number; novo: boolean };
 
 type Estado =
   | { fase: "digitando" }
-  | { fase: "consultando" }
+  | { fase: "abrindo" }
   | { fase: "falha"; mensagem: string }
-  | { fase: "resposta"; r: RespostaConsulta }
-  | { fase: "aplicado"; nome: string; r: Extract<RespostaResgate, { ok: true }> };
+  | { fase: "aberta"; r: RespostaAbertura; telefone: string }
+  | { fase: "lista" }
+  | { fase: "carregando" }
+  | { fase: "conta"; d: Extract<DetalheComanda, { aberta: true }> }
+  | { fase: "fechada"; f: Fechamento; nome: string | null };
 
-const dataHora = new Intl.DateTimeFormat("pt-BR", {
-  timeZone: FUSO,
-  weekday: "short",
-  day: "2-digit",
-  month: "2-digit",
-  hour: "2-digit",
-  minute: "2-digit",
-});
+type Aba = "abrir" | "comandas";
 
 const horaCurta = new Intl.DateTimeFormat("pt-BR", { timeZone: FUSO, weekday: "short", hour: "2-digit", minute: "2-digit" });
+const soHora = new Intl.DateTimeFormat("pt-BR", { timeZone: FUSO, hour: "2-digit", minute: "2-digit" });
 const dataCurta = new Intl.DateTimeFormat("pt-BR", { timeZone: FUSO, day: "2-digit", month: "2-digit" });
 
-type Modo = "chegada" | "conta";
+async function pedir<T>(url: string, corpo?: unknown): Promise<T> {
+  const r = await fetch(url, {
+    method: corpo === undefined ? "GET" : "POST",
+    headers: corpo === undefined ? undefined : { "content-type": "application/json" },
+    body: corpo === undefined ? undefined : JSON.stringify(corpo),
+  });
+  const json = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(json.erro ?? json.mensagem ?? "Falha na conexão");
+  return json as T;
+}
 
 export function Salao() {
+  const [aba, setAbaEstado] = useState<Aba>("abrir");
+  const [comandas, setComandas] = useState<ComandaView[]>([]);
+  const [mesa, setMesa] = useState(1);
+  const [mesaTocada, setMesaTocada] = useState(false); // o garçom escolheu a mesa: não sugerir outra
   const [digitos, setDigitos] = useState("");
-  // Dois momentos: na chegada a tela guarda a vaga e diz a fala de chegada; na conta,
-  // aplica o desconto. O modo fica lembrado neste aparelho (só conveniência).
-  const [modo, setModoEstado] = useState<Modo>("chegada");
-  useEffect(() => {
+  const [estado, setEstado] = useState<Estado>({ fase: "digitando" });
+
+  const recarregar = useCallback(async () => {
     try {
-      const salvo = localStorage.getItem("mesa-cheia-modo-salao");
-      if (salvo === "chegada" || salvo === "conta") setModoEstado(salvo);
+      const { comandas: lista } = await pedir<{ comandas: ComandaView[] }>("/api/salao/comandas");
+      setComandas(lista);
+      return lista;
     } catch {
-      /* sem armazenamento: fica em "chegada" */
+      return null;
     }
   }, []);
-  function setModo(m: Modo) {
-    setModoEstado(m);
+
+  // A primeira mesa livre é a sugestão, até o garçom mexer.
+  useEffect(() => {
+    if (mesaTocada) return;
+    const ocupadas = new Set(comandas.map((c) => c.mesa));
+    let m = 1;
+    while (ocupadas.has(m)) m++;
+    setMesa(m);
+  }, [comandas, mesaTocada]);
+
+  useEffect(() => {
+    recarregar();
     try {
-      localStorage.setItem("mesa-cheia-modo-salao", m);
+      const salvo = localStorage.getItem("mesa-cheia-aba-salao");
+      if (salvo === "comandas") {
+        setAbaEstado("comandas");
+        setEstado({ fase: "lista" });
+      }
+    } catch {
+      /* sem armazenamento: fica em "abrir" */
+    }
+  }, [recarregar]);
+
+  function setAba(a: Aba) {
+    setAbaEstado(a);
+    try {
+      localStorage.setItem("mesa-cheia-aba-salao", a);
     } catch {
       /* ignora */
     }
+    setDigitos("");
+    setColando(false);
+    setEstado(a === "abrir" ? { fase: "digitando" } : { fase: "lista" });
+    recarregar();
   }
-  const [estado, setEstado] = useState<Estado>({ fase: "digitando" });
 
-  async function consultar(tel: string) {
-    setEstado({ fase: "consultando" });
+  async function abrir(tel: string) {
+    setEstado({ fase: "abrindo" });
     try {
-      const r = await fetch("/api/salao/consultar", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ telefone: tel }),
-      });
-      const corpo = await r.json();
-      if (!r.ok) throw new Error(corpo.erro ?? "Falha na consulta");
-      setEstado({ fase: "resposta", r: corpo });
+      const r = await pedir<RespostaAbertura>("/api/salao/comandas", { telefone: tel, mesa });
+      setEstado({ fase: "aberta", r, telefone: tel });
+      setMesaTocada(false);
+      recarregar();
     } catch (e) {
-      setEstado({ fase: "falha", mensagem: e instanceof Error ? e.message : "Falha na consulta" });
+      setEstado({ fase: "falha", mensagem: e instanceof Error ? e.message : "Falha ao abrir a comanda" });
     }
   }
 
+  const digitando = aba === "abrir" && (estado.fase === "digitando" || estado.fase === "falha");
+
   function tecla(t: string) {
-    if (estado.fase !== "digitando" && estado.fase !== "falha") return;
+    if (!digitando) return;
     if (t === "apagar") return setDigitos((d) => d.slice(0, -1));
     if (t === "limpar") return setDigitos("");
     if (digitos.length >= 11) return;
     const novo = digitos + t;
     setDigitos(novo);
-    if (novo.length === 11) consultar(novo);
+    if (novo.length === 11) abrir(novo);
   }
 
   /** Telefone colado ou digitado no teclado físico: fica só com os dígitos, sem o 55 do país. */
   function receber(texto: string) {
-    if (estado.fase !== "digitando" && estado.fase !== "falha") return false;
+    if (!digitando) return false;
     let d = texto.replace(/\D/g, "");
     if (d.length >= 12 && d.startsWith("55")) d = d.slice(2);
     if (!d) return false;
     d = d.slice(0, 11);
     setDigitos(d);
-    if (d.length === 11) consultar(d);
+    if (d.length === 11) abrir(d);
     return true;
   }
 
@@ -125,108 +165,71 @@ export function Salao() {
     };
   }, []);
 
-  function novoAtendimento() {
+  function novaComanda() {
     setDigitos("");
     setColando(false);
     setEstado({ fase: "digitando" });
   }
 
-  const emResposta = estado.fase === "resposta" || estado.fase === "aplicado";
-  const ativo = estado.fase === "resposta" && estado.r.tipo === "ativo";
+  async function abrirConta(c: ComandaView) {
+    setEstado({ fase: "carregando" });
+    try {
+      const d = await pedir<DetalheComanda>(`/api/salao/comandas/${c.id}`);
+      if (d.aberta) setEstado({ fase: "conta", d });
+      else setEstado({ fase: "fechada", f: d.fechada, nome: d.comanda.nome });
+    } catch (e) {
+      setEstado({ fase: "falha", mensagem: e instanceof Error ? e.message : "Falha ao abrir a mesa" });
+    }
+  }
+
+  function voltarALista() {
+    setEstado({ fase: "lista" });
+    recarregar();
+  }
+
+  const ativoNaConta = estado.fase === "conta" && estado.d.consulta.tipo === "ativo";
 
   return (
-    <div className={`salao ${ativo ? "com-beneficio" : ""}`}>
-      <div className="salao-modo" role="group" aria-label="Momento do atendimento">
-        <button type="button" aria-pressed={modo === "chegada"} onClick={() => setModo("chegada")}>
-          Chegada
+    <div className={`salao ${ativoNaConta ? "com-beneficio" : ""}`}>
+      <div className="salao-modo" role="group" aria-label="O que fazer">
+        <button type="button" aria-pressed={aba === "abrir"} onClick={() => setAba("abrir")}>
+          Abrir comanda
         </button>
-        <button type="button" aria-pressed={modo === "conta"} onClick={() => setModo("conta")}>
-          Conta
+        <button type="button" aria-pressed={aba === "comandas"} onClick={() => setAba("comandas")}>
+          Comandas{comandas.length > 0 && <span className="salao-qtd">{comandas.length}</span>}
         </button>
       </div>
-      {!emResposta && (
-        <p className="visor-rotulo">
-          {modo === "chegada" ? "Telefone de quem disse que recebeu a mensagem" : "Telefone do cliente, na hora da conta"}
-        </p>
-      )}
-      <Visor digitos={digitos} compacto={emResposta} />
 
-      {estado.fase === "digitando" && digitos.length < 11 && (
-        <p className="salao-status">A busca começa sozinha no 11º dígito</p>
-      )}
-      {estado.fase === "consultando" && <p className="salao-status">Consultando…</p>}
-      {estado.fase === "falha" && (
-        <p className="salao-status">
-          {estado.mensagem}{" "}
-          <button className="link" onClick={() => consultar(digitos)} disabled={digitos.length !== 11}>
-            Tentar de novo
-          </button>
-        </p>
-      )}
-
-      {estado.fase === "resposta" && estado.r.tipo === "ativo" && (
-        <CartaoAtivo
-          modo={modo}
-          r={estado.r}
-          aoAplicar={(res) => estado.r.tipo === "ativo" && setEstado({ fase: "aplicado", nome: estado.r.nome, r: res })}
-        />
-      )}
-
-      {estado.fase === "resposta" && estado.r.tipo === "nenhum" && (
+      {aba === "abrir" && (estado.fase === "digitando" || estado.fase === "abrindo" || estado.fase === "falha") && (
         <>
-          <div className="cartao neutro">
-            <p>
-              {estado.r.motivo === "sem_vaga"
-                ? "Este telefone tinha oferta, mas as vagas acabaram e ele não confirmou."
-                : "Nenhum benefício ativo para este telefone."}
+          <div className="salao-mesa">
+            <span>Mesa</span>
+            <Contador
+              valor={mesa}
+              min={1}
+              max={999}
+              rotulo="mesa"
+              ocupado={comandas.some((c) => c.mesa === mesa)}
+              aoMudar={(n) => {
+                setMesa(n);
+                setMesaTocada(true);
+              }}
+            />
+          </div>
+          <p className="visor-rotulo">Celular do cliente: abre a comanda e garante a oferta, se ele tiver</p>
+          <Visor digitos={digitos} compacto={false} />
+          {estado.fase === "digitando" && digitos.length < 11 && (
+            <p className="salao-status">A comanda abre sozinha no 11º dígito</p>
+          )}
+          {estado.fase === "abrindo" && <p className="salao-status">Abrindo a comanda…</p>}
+          {estado.fase === "falha" && (
+            <p className="salao-status">
+              {estado.mensagem}{" "}
+              <button className="link" onClick={() => abrir(digitos)} disabled={digitos.length !== 11}>
+                Tentar de novo
+              </button>
             </p>
-          </div>
-          <Fala texto={estado.r.motivo === "sem_vaga" ? FALA_SEM_VAGA : FALA_SEM_BENEFICIO} />
-        </>
-      )}
-
-      {estado.fase === "resposta" && estado.r.tipo === "resgatado" && (
-        <div className="cartao">
-          <p className="cartao-nome">{estado.r.nome}</p>
-          <p className="cartao-linha">
-            Benefício já usado em <b>{dataHora.format(new Date(estado.r.resgatadoEm))}</b>, numa conta de{" "}
-            <b>{formatarMoeda(estado.r.valorConta)}</b> (desconto de {formatarMoeda(estado.r.desconto)}).
-          </p>
-        </div>
-      )}
-      {estado.fase === "resposta" && estado.r.tipo === "resgatado" && (
-        <Fala texto={falaJaUsado(`em ${dataCurta.format(new Date(estado.r.resgatadoEm))}`)} />
-      )}
-
-      {estado.fase === "aplicado" && (
-        <div className="cartao aplicado">
-          <div className="aplicado-cabeca">
-            <svg width="26" height="26" viewBox="0 0 28 28" aria-hidden="true">
-              <circle cx="14" cy="14" r="13" fill="none" stroke="#5bd08a" strokeWidth="2" />
-              <path d="M8.5 14.5l3.8 3.8 7.2-8" fill="none" stroke="#5bd08a" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" />
-            </svg>
-            <span>Aplicado · {estado.nome}</span>
-          </div>
-          <div className="aplicado-valor">
-            <span>Cobrar</span>
-            <b>{formatarMoeda(estado.r.aPagar)}</b>
-          </div>
-          <div className="aplicado-detalhe">
-            <div>
-              <span>Conta</span>
-              <b>{formatarMoeda(estado.r.valorConta)}</b>
-            </div>
-            <div>
-              <span>Desconto</span>
-              <b>− {formatarMoeda(estado.r.desconto)}</b>
-            </div>
-          </div>
-          {!estado.r.novo && <p className="cartao-linha" style={{ color: "var(--verde-suave)" }}>Já estava registrado; nada foi cobrado duas vezes.</p>}
-        </div>
-      )}
-
-      {!emResposta && (
-        <>
+          )}
           <div className="espaco" />
           {colando ? (
             <label className="campo-colar">
@@ -245,23 +248,357 @@ export function Salao() {
               />
             </label>
           ) : (
-            <button type="button" className="botao-colar" onClick={colar} disabled={estado.fase === "consultando"}>
+            <button type="button" className="botao-colar" onClick={colar} disabled={estado.fase === "abrindo"}>
               Colar telefone
             </button>
           )}
-          <Teclado aoTeclar={tecla} desativado={estado.fase === "consultando"} />
+          <Teclado aoTeclar={tecla} desativado={estado.fase === "abrindo"} />
         </>
       )}
 
-      {emResposta && !ativo && <div className="espaco" />}
-      {emResposta && (
-        <button
-          className={`botao-grande ${estado.fase === "aplicado" ? "claro" : ""}`}
-          onClick={novoAtendimento}
-        >
-          Novo atendimento
-        </button>
+      {estado.fase === "aberta" && (
+        <ComandaAberta
+          r={estado.r}
+          telefone={estado.telefone}
+          aoAtualizar={(comanda) => setEstado({ ...estado, r: { ...estado.r, comanda } })}
+          aoNova={novaComanda}
+        />
       )}
+
+      {aba === "comandas" && estado.fase === "lista" && (
+        <ListaComandas comandas={comandas} aoEscolher={abrirConta} aoAbrir={() => setAba("abrir")} />
+      )}
+      {aba === "comandas" && estado.fase === "carregando" && <p className="salao-status">Abrindo a mesa…</p>}
+      {aba === "comandas" && estado.fase === "falha" && (
+        <>
+          <p className="salao-status">{estado.mensagem}</p>
+          <button className="botao-grande" onClick={voltarALista}>
+            Voltar às comandas
+          </button>
+        </>
+      )}
+
+      {estado.fase === "conta" && (
+        <CartaoConta
+          d={estado.d}
+          aoFechar={(f) => setEstado({ fase: "fechada", f, nome: estado.d.comanda.nome })}
+          aoVoltar={voltarALista}
+        />
+      )}
+
+      {estado.fase === "fechada" && (
+        <>
+          <CartaoFechado f={estado.f} nome={estado.nome} />
+          <div className="espaco" />
+          <button className="botao-grande claro" onClick={voltarALista}>
+            Voltar às comandas
+          </button>
+        </>
+      )}
+    </div>
+  );
+}
+
+/** Depois de abrir: o que a mesa tem e a fala de chegada. Telefone novo pergunta o aceite. */
+function ComandaAberta({
+  r,
+  telefone,
+  aoAtualizar,
+  aoNova,
+}: {
+  r: RespostaAbertura;
+  telefone: string;
+  aoAtualizar: (c: ComandaView) => void;
+  aoNova: () => void;
+}) {
+  const { comanda: c, consulta } = r;
+  const foraDaBase = c.nome === null;
+  const [aceite, setAceite] = useState<"pergunta" | "enviando" | "aceitou" | "recusou">(
+    c.telefoneNovo ? "aceitou" : foraDaBase ? "pergunta" : "aceitou",
+  );
+  const [erro, setErro] = useState<string | null>(null);
+
+  async function aceitar() {
+    setAceite("enviando");
+    setErro(null);
+    try {
+      const { comanda } = await pedir<{ comanda: ComandaView }>(`/api/salao/comandas/${c.id}/consentimento`, { telefone });
+      aoAtualizar(comanda);
+      setAceite("aceitou");
+    } catch (e) {
+      setErro(e instanceof Error ? e.message : "Falha ao registrar");
+      setAceite("pergunta");
+    }
+  }
+
+  return (
+    <>
+      <div className={`cartao ${consulta.tipo === "ativo" ? "ativo" : ""}`}>
+        <div className="cartao-topo">
+          <p className="cartao-nome">
+            Mesa {c.mesa} · {c.nome ?? "telefone novo"} <span className="mono">{c.telefone}</span>
+          </p>
+          {r.jaAberta && <p className="cartao-demo">já estava aberta</p>}
+        </div>
+        {consulta.tipo === "ativo" ? (
+          <>
+            <p className="cartao-destaque">Cupom garantido</p>
+            <p className="cartao-linha">
+              <b>{consulta.beneficio}</b> na conta desta mesa · vale {consulta.validade}
+            </p>
+            <p className="cartao-reserva">
+              {consulta.reserva.origem === "confirmacao"
+                ? "Confirmou pela mensagem."
+                : `Vaga guardada até ${horaCurta.format(new Date(consulta.reserva.ate))}.`}
+            </p>
+          </>
+        ) : (
+          <>
+            <p className="cartao-destaque cartao-destaque-neutro">Comanda aberta</p>
+            <p className="cartao-linha">
+              {consulta.tipo === "resgatado"
+                ? "A oferta deste telefone já foi usada."
+                : consulta.motivo === "sem_vaga"
+                  ? "Tinha oferta, mas as vagas acabaram antes de ele chegar."
+                  : "Sem oferta ativa para este telefone."}
+            </p>
+          </>
+        )}
+      </div>
+
+      {consulta.tipo === "ativo" && <Fala texto={falaChegada(consulta.reserva, consulta.beneficio)} />}
+      {consulta.tipo === "nenhum" && !foraDaBase && (
+        <Fala texto={consulta.motivo === "sem_vaga" ? FALA_SEM_VAGA : FALA_SEM_BENEFICIO} />
+      )}
+      {consulta.tipo === "resgatado" && <Fala texto={falaJaUsado(`em ${dataCurta.format(new Date(consulta.resgatadoEm))}`)} />}
+
+      {foraDaBase && aceite !== "aceitou" && aceite !== "recusou" && (
+        <div className="cartao consentimento">
+          <p className="cartao-linha">
+            <b>Telefone novo.</b> Pergunte: “Posso cadastrar seu número para você receber as ofertas desta casa no iFood
+            Comer Fora?”
+          </p>
+          <div className="consentimento-botoes">
+            <button className="botao-grande primario" onClick={aceitar} disabled={aceite === "enviando"}>
+              {aceite === "enviando" ? "Registrando…" : "Aceitou"}
+            </button>
+            <button className="botao-grande" onClick={() => setAceite("recusou")} disabled={aceite === "enviando"}>
+              Não quis
+            </button>
+          </div>
+          {erro && <p className="salao-status">{erro}</p>}
+        </div>
+      )}
+      {c.telefoneNovo && <p className="salao-status verde">Cadastrado. As próximas ofertas chegam no iFood dele.</p>}
+      {foraDaBase && aceite === "recusou" && (
+        <p className="salao-status">Tudo bem. A comanda segue aberta só com os 4 últimos dígitos.</p>
+      )}
+
+      <p className="salao-status">Na hora da conta, toque na mesa {c.mesa} em “Comandas”.</p>
+      <div className="espaco" />
+      <button className="botao-grande claro" onClick={aoNova}>
+        Nova comanda
+      </button>
+    </>
+  );
+}
+
+function ListaComandas({
+  comandas,
+  aoEscolher,
+  aoAbrir,
+}: {
+  comandas: ComandaView[];
+  aoEscolher: (c: ComandaView) => void;
+  aoAbrir: () => void;
+}) {
+  if (comandas.length === 0)
+    return (
+      <>
+        <div className="cartao neutro">
+          <p>Nenhuma comanda aberta.</p>
+        </div>
+        <div className="espaco" />
+        <button className="botao-grande primario" onClick={aoAbrir}>
+          Abrir comanda
+        </button>
+      </>
+    );
+  return (
+    <ul className="lista-comandas">
+      {comandas.map((c) => (
+        <li key={c.id}>
+          <button type="button" className={`comanda ${c.beneficio ? "comanda-oferta" : ""}`} onClick={() => aoEscolher(c)}>
+            <span className="comanda-mesa">
+              <small>mesa</small>
+              {c.mesa}
+            </span>
+            <span className="comanda-info">
+              <b>{c.nome ?? "Telefone novo"}</b>
+              <span className="mono">{c.telefone}</span>
+              <small>aberta às {soHora.format(new Date(c.abertaEm))}</small>
+            </span>
+            <span className={`comanda-selo ${c.beneficio ? "" : "comanda-selo-neutro"}`}>
+              {c.beneficio ? `${c.beneficio} garantido` : "sem oferta"}
+            </span>
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** Fechamento da conta. Com oferta, mostra a prévia do desconto; sem, só registra a conta. */
+function CartaoConta({
+  d,
+  aoFechar,
+  aoVoltar,
+}: {
+  d: Extract<DetalheComanda, { aberta: true }>;
+  aoFechar: (f: Fechamento) => void;
+  aoVoltar: () => void;
+}) {
+  const { comanda: c } = d;
+  const r: RespostaConsulta = d.consulta;
+  const ativo = r.tipo === "ativo" ? r : null;
+  const [conta, setConta] = useState("");
+  const [pessoas, setPessoas] = useState(2);
+  const [enviando, setEnviando] = useState(false);
+  const [erro, setErro] = useState<string | null>(null);
+  const [semOferta, setSemOferta] = useState(false); // a oferta caiu: o garçom fecha sem desconto
+  const travado = useRef(false); // segura toque duplo antes do re-render
+
+  const valorConta = lerNumeroBR(conta);
+  const previa = ativo && !semOferta ? calcularDesconto(ativo.calculo, valorConta, ativo.calculo.descontoMax, ativo.calculo.tetoRestante) : null;
+  const podeFechar = valorConta > 0 && !enviando;
+
+  async function fechar() {
+    if (travado.current || !podeFechar) return;
+    travado.current = true;
+    setEnviando(true);
+    setErro(null);
+    try {
+      const f = await pedir<Fechamento>(`/api/salao/comandas/${c.id}/fechar`, {
+        valor_conta: valorConta,
+        pessoas,
+        sem_desconto: semOferta,
+      });
+      aoFechar(f);
+    } catch (e) {
+      // Reenviar é seguro: a comanda fecha uma vez e o resgate é idempotente.
+      const msg = e instanceof Error && e.message ? e.message : "Sem conexão. Toque em Fechar de novo.";
+      setErro(msg);
+      if (ativo && /não está mais ativo|acabaram/.test(msg)) setSemOferta(true);
+      travado.current = false;
+    } finally {
+      setEnviando(false);
+    }
+  }
+
+  return (
+    <>
+      <div className={`cartao ${ativo && !semOferta ? "ativo" : ""}`}>
+        <div>
+          <div className="cartao-topo">
+            <p className="cartao-nome">
+              Mesa {c.mesa} · {c.nome ?? "telefone novo"} <span className="mono">{c.telefone}</span>
+            </p>
+            {ativo?.antesDaJanela && <p className="cartao-demo">demo: antes da janela</p>}
+          </div>
+          {ativo && !semOferta ? (
+            <>
+              <p className="cartao-destaque">{ativo.beneficio}</p>
+              <p className="cartao-linha">
+                Garantido na abertura da comanda · código <b className="mono">{ativo.codigo}</b>
+              </p>
+            </>
+          ) : (
+            <p className="cartao-linha">{semOferta ? "A oferta não vale mais. Feche sem desconto." : "Mesa sem oferta: só registre a conta."}</p>
+          )}
+        </div>
+
+        <div className="conta-e-mesa">
+          <label className="campo-conta">
+            <span className="so-leitor">Valor da conta</span>
+            <span className="campo-moeda">
+              <span>R$</span>
+              <input
+                inputMode="decimal"
+                autoComplete="off"
+                placeholder="valor da conta"
+                value={conta}
+                onChange={(e) => setConta(e.target.value.replace(/[^\d,.]/g, ""))}
+                onBlur={() => {
+                  const n = lerNumeroBR(conta);
+                  if (Number.isFinite(n)) setConta(formatarNumeroBR(n));
+                }}
+                autoFocus
+              />
+            </span>
+          </label>
+          <Contador valor={pessoas} min={1} max={20} rotulo="pessoas" aoMudar={setPessoas} />
+        </div>
+
+        {previa && ativo && (
+          <div className="parciais">
+            <div>
+              <span>Desconto</span>
+              <b>{valorConta > 0 ? formatarMoeda(previa.desconto) : "—"}</b>
+              {previa.limitadoPor === "limite" && ativo.calculo.limite_por_conta && (
+                <small>limitado a {formatarMoeda(ativo.calculo.limite_por_conta)} por conta</small>
+              )}
+              {previa.limitadoPor === "desconto_max" && <small>limitado a {ativo.calculo.descontoMax}% da conta</small>}
+              {previa.limitadoPor === "teto" && <small>limitado pelo teto da campanha</small>}
+            </div>
+            <div>
+              <span>Cobrar</span>
+              <b>{valorConta > 0 ? formatarMoeda(valorConta - previa.desconto) : "—"}</b>
+            </div>
+          </div>
+        )}
+        {erro && <p className="salao-status">{erro}</p>}
+      </div>
+
+      {ativo && !semOferta && ativo.script && <Fala texto={ativo.script} />}
+
+      <div className="espaco" />
+      <button className="botao-grande primario" onClick={fechar} disabled={!podeFechar}>
+        {enviando ? "Fechando…" : ativo && !semOferta ? "Aplicar e fechar a conta" : "Fechar a conta"}
+      </button>
+      <button className="botao-grande" onClick={aoVoltar} disabled={enviando}>
+        Voltar
+      </button>
+    </>
+  );
+}
+
+function CartaoFechado({ f, nome }: { f: Fechamento; nome: string | null }) {
+  return (
+    <div className="cartao aplicado">
+      <div className="aplicado-cabeca">
+        <svg width="26" height="26" viewBox="0 0 28 28" aria-hidden="true">
+          <circle cx="14" cy="14" r="13" fill="none" stroke="#5bd08a" strokeWidth="2" />
+          <path d="M8.5 14.5l3.8 3.8 7.2-8" fill="none" stroke="#5bd08a" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+        <span>
+          Mesa {f.mesa} fechada{nome ? ` · ${nome}` : ""}
+        </span>
+      </div>
+      <div className="aplicado-valor">
+        <span>Cobrar</span>
+        <b>{formatarMoeda(f.aPagar)}</b>
+      </div>
+      <div className="aplicado-detalhe">
+        <div>
+          <span>Conta</span>
+          <b>{formatarMoeda(f.valorConta)}</b>
+        </div>
+        <div>
+          <span>Desconto</span>
+          <b>{f.desconto > 0 ? `− ${formatarMoeda(f.desconto)}` : "—"}</b>
+        </div>
+      </div>
+      {!f.novo && <p className="cartao-linha" style={{ color: "var(--verde-suave)" }}>Já estava fechada; nada foi cobrado duas vezes.</p>}
     </div>
   );
 }
@@ -272,6 +609,38 @@ function Fala({ texto }: { texto: string }) {
       <figcaption>O que dizer ao cliente</figcaption>
       <blockquote>{texto}</blockquote>
     </figure>
+  );
+}
+
+function Contador({
+  valor,
+  min,
+  max,
+  rotulo,
+  ocupado,
+  aoMudar,
+}: {
+  valor: number;
+  min: number;
+  max: number;
+  rotulo: "mesa" | "pessoas";
+  ocupado?: boolean;
+  aoMudar: (n: number) => void;
+}) {
+  const legenda = rotulo === "mesa" ? (ocupado ? "ocupada" : "livre") : valor === 1 ? "pessoa" : "pessoas";
+  return (
+    <div className={`mesa ${ocupado ? "mesa-ocupada" : ""}`} role="group" aria-label={rotulo === "mesa" ? "Número da mesa" : "Pessoas na mesa"}>
+      <button type="button" aria-label={rotulo === "mesa" ? "Mesa anterior" : "Menos uma pessoa"} onClick={() => aoMudar(Math.max(min, valor - 1))}>
+        −
+      </button>
+      <span>
+        <b>{valor}</b>
+        <small>{legenda}</small>
+      </span>
+      <button type="button" aria-label={rotulo === "mesa" ? "Próxima mesa" : "Mais uma pessoa"} onClick={() => aoMudar(Math.min(max, valor + 1))}>
+        +
+      </button>
+    </div>
   );
 }
 
@@ -306,153 +675,5 @@ function Teclado({ aoTeclar, desativado }: { aoTeclar: (t: string) => void; desa
         </button>
       ))}
     </div>
-  );
-}
-
-function CartaoAtivo({
-  modo,
-  r,
-  aoAplicar,
-}: {
-  modo: Modo;
-  r: Extract<RespostaConsulta, { tipo: "ativo" }>;
-  aoAplicar: (res: Extract<RespostaResgate, { ok: true }>) => void;
-}) {
-  const [conta, setConta] = useState("");
-  const [pessoas, setPessoas] = useState(2);
-  const [enviando, setEnviando] = useState(false);
-  const [erro, setErro] = useState<string | null>(null);
-  const travado = useRef(false); // segura toque duplo antes do re-render
-
-  const valorConta = lerNumeroBR(conta);
-  const previa = calcularDesconto(r.calculo, valorConta, r.calculo.descontoMax, r.calculo.tetoRestante);
-  const podeAplicar = valorConta > 0 && !enviando;
-
-  const linhaReserva =
-    r.reserva.origem === "confirmacao"
-      ? "Mesa garantida: confirmou pela mensagem."
-      : r.reserva.agora
-        ? `Vaga guardada agora, até ${horaCurta.format(new Date(r.reserva.ate))}.`
-        : `Vaga guardada na chegada, até ${horaCurta.format(new Date(r.reserva.ate))}.`;
-
-  // Chegada: só confirma a mesa e diz a fala pronta. O desconto é aplicado na conta.
-  if (modo === "chegada")
-    return (
-      <>
-        <div className="cartao ativo">
-          <div className="cartao-topo">
-            <p className="cartao-nome">{r.nome}</p>
-          </div>
-          <p className="cartao-destaque">{r.reserva.origem === "confirmacao" || !r.reserva.agora ? "Mesa garantida" : "Vaga guardada agora"}</p>
-          <p className="cartao-linha">
-            {r.beneficio} na hora da conta · vale {r.validade}
-          </p>
-          <p className="cartao-reserva">
-            {r.reserva.origem === "confirmacao"
-              ? "Confirmou pela mensagem."
-              : `Guardada até ${horaCurta.format(new Date(r.reserva.ate))}.`}
-          </p>
-        </div>
-        <Fala texto={falaChegada(r.reserva, r.beneficio)} />
-        <p className="salao-status">Na hora da conta, troque para “Conta” e digite o telefone de novo.</p>
-      </>
-    );
-
-  async function aplicar() {
-    if (travado.current || !podeAplicar) return;
-    travado.current = true;
-    setEnviando(true);
-    setErro(null);
-    try {
-      const resp = await fetch("/api/salao/aplicar", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ beneficio_id: r.beneficioId, valor_conta: valorConta, pessoas }),
-      });
-      const corpo = (await resp.json()) as RespostaResgate;
-      if (!corpo.ok) throw new Error(corpo.mensagem);
-      aoAplicar(corpo);
-    } catch (e) {
-      // Reenviar é seguro: o servidor devolve o mesmo resgate se o primeiro já tiver gravado.
-      setErro(e instanceof Error && e.message ? e.message : "Sem conexão. Toque em Aplicar de novo.");
-      travado.current = false;
-    } finally {
-      setEnviando(false);
-    }
-  }
-
-  return (
-    <>
-      <div className="cartao ativo">
-        <div>
-          <div className="cartao-topo">
-            <p className="cartao-nome">{r.nome}</p>
-            {r.antesDaJanela && <p className="cartao-demo">demo: antes da janela</p>}
-          </div>
-          <p className="cartao-destaque">{r.beneficio}</p>
-          <p className="cartao-linha">
-            Vale {r.validade} · código <b className="mono">{r.codigo}</b>
-          </p>
-          <p className="cartao-reserva">{linhaReserva}</p>
-        </div>
-
-        <div className="conta-e-mesa">
-        <label className="campo-conta">
-          <span className="so-leitor">Valor da conta</span>
-          <span className="campo-moeda">
-            <span>R$</span>
-            <input
-              inputMode="decimal"
-              autoComplete="off"
-              placeholder="valor da conta"
-              value={conta}
-              onChange={(e) => setConta(e.target.value.replace(/[^\d,.]/g, ""))}
-              onBlur={() => {
-                const n = lerNumeroBR(conta);
-                if (Number.isFinite(n)) setConta(formatarNumeroBR(n));
-              }}
-              autoFocus
-            />
-          </span>
-        </label>
-        <div className="mesa" role="group" aria-label="Pessoas na mesa">
-          <button type="button" aria-label="Menos uma pessoa" onClick={() => setPessoas((n) => Math.max(1, n - 1))}>
-            −
-          </button>
-          <span>
-            <b>{pessoas}</b>
-            <small>{pessoas === 1 ? "pessoa" : "pessoas"}</small>
-          </span>
-          <button type="button" aria-label="Mais uma pessoa" onClick={() => setPessoas((n) => Math.min(20, n + 1))}>
-            +
-          </button>
-        </div>
-        </div>
-
-        <div className="parciais">
-          <div>
-            <span>Desconto</span>
-            <b>{valorConta > 0 ? formatarMoeda(previa.desconto) : "—"}</b>
-            {previa.limitadoPor === "limite" && r.calculo.limite_por_conta && (
-              <small>limitado a {formatarMoeda(r.calculo.limite_por_conta)} por conta</small>
-            )}
-            {previa.limitadoPor === "desconto_max" && <small>limitado a {r.calculo.descontoMax}% da conta</small>}
-            {previa.limitadoPor === "teto" && <small>limitado pelo teto da campanha</small>}
-          </div>
-          <div>
-            <span>Cobrar</span>
-            <b>{valorConta > 0 ? formatarMoeda(valorConta - previa.desconto) : "—"}</b>
-          </div>
-        </div>
-        {erro && <p className="salao-status">{erro}</p>}
-      </div>
-
-      {r.script && <Fala texto={r.script} />}
-
-      <div className="espaco" />
-      <button className="botao-grande primario" onClick={aplicar} disabled={!podeAplicar}>
-        {enviando ? "Aplicando…" : "Aplicar"}
-      </button>
-    </>
   );
 }

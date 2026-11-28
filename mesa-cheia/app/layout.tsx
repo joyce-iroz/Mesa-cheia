@@ -3,7 +3,7 @@ import "./globals.css";
 
 export const metadata: Metadata = {
   title: "Mesa Cheia",
-  description: "Benefícios dirigidos para encher as mesas vazias do restaurante.",
+  description: "Recurso do iFood Comer Fora: ofertas dirigidas a clientes do iFood para encher as mesas vazias do restaurante.",
 };
 
 export const viewport: Viewport = { themeColor: "#0a0a0b", colorScheme: "dark" };

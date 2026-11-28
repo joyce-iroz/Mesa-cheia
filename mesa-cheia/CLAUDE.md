@@ -19,7 +19,13 @@ Ferramenta para dono de restaurante encher mesas vazias com benefícios
 dirigidos a clientes específicos. Dois usuários:
 
 - o dono, que vê os horários vazios e aprova campanhas;
-- o atendente de salão, que aplica o benefício na conta.
+- o atendente de salão, que abre a comanda da mesa pelo celular do cliente e fecha a
+  conta com o desconto.
+
+O Mesa Cheia é um recurso do iFood Comer Fora: o público das campanhas é gente que
+já pede no iFood (delivery desta casa ou a mesma cozinha na região) e ainda não vem
+ao salão. As telas dizem isso (selo "iFood Comer Fora" na marca, na entrada, no salão
+e na página da oferta).
 
 Sem login e sem autenticação. A entrada do app (`/`) é um seletor de papel com
 "Sou o dono" (`/dono`) e "Sou o salão" (`/salao`), sob o rótulo "Restaurante
@@ -42,7 +48,9 @@ de incremental × canibalizado, grupo de controle (efeito medido), projeção de
 retorno antes de aprovar, segmento "Pede italiana em outros restaurantes e nunca veio" (`cozinha_similar`) (clientes iFood de
 outros restaurantes, anônimos para o restaurante), campanhas de 1 a 4 semanas com
 pausa automática por ocupação, cadeiras-hora recuperadas e a página pública de
-diagnóstico para captar restaurantes novos (`/diagnostico`, grava em `leads`).
+diagnóstico para captar restaurantes novos (`/diagnostico`, grava em `leads`),
+comanda aberta pelo celular (`comandas`), bloco "Para o iFood Comer Fora" no painel
+e QR da oferta na aba Demo.
 
 A IA entra em dois pontos, e nos dois só escolhe ou escreve:
 1. Planejador: escolhe alternativas dentro de um cardápio calculado em código.
@@ -96,13 +104,17 @@ app/
                          Hoje = destaque + planejador + grade clicável; Campanhas = kits +
                          cartões de resultado; Configurar = campanha manual + regras
                          (?dia=&inicio=&fim= vem do clique na grade); Demo = telefones + registro
-  salao/page.tsx         teclado do salão
+  salao/page.tsx         salão: "Abrir comanda" (mesa + celular) e "Comandas" (fechar a conta)
   api/reset/route.ts     POST: apaga tudo e popula de novo
   api/ocupacao/route.ts  GET: médias por dia da semana × hora
   api/segmentos/route.ts GET: contagem por segmento + contexto da janela
   api/campanhas/route.ts POST: PropostaCampanha → valida, grava, emite
   api/salao/consultar    POST {telefone}: ativo | nenhum | resgatado
   api/salao/aplicar      POST {beneficio_id, valor_conta}: resgate idempotente
+  api/salao/comandas     GET: comandas abertas · POST {telefone, mesa}: abre a comanda
+  api/salao/comandas/[id]               GET: comanda + oferta relida no banco
+  api/salao/comandas/[id]/fechar        POST {valor_conta, pessoas, sem_desconto?}: fecha, idempotente
+  api/salao/comandas/[id]/consentimento POST {telefone}: telefone novo aceitou ofertas
   api/janelas            GET: janelas candidatas cruas + cardápio enviado ao modelo
   api/planejador         GET: registro de auditoria · POST: gera proposta
   api/planejador/[id]/previa     POST {proposta}: revalida, devolve elegíveis/custo/saldo/bloqueios
@@ -124,12 +136,16 @@ components/
   Info.tsx               ícone "i" com explicação (sem estado)
   Projecao.tsx           quadro de retorno esperado (sem estado)
   Tentativas.tsx         lista de tentativas do modelo (sem estado)
-  Marca.tsx              logo (server)
+  Marca.tsx              logo com o selo "iFood Comer Fora" (server)
+  QrOferta.tsx           QR da página da oferta para a banca escanear (server, pacote qrcode)
 lib/
   supabase/server.ts     cliente com service_role ("server-only")
   dados.ts               leituras no banco, paginar() ("server-only")
   emissao.ts             criarCampanha, contextoDaJanela ("server-only")
-  resgate.ts             consultarTelefone, aplicarBeneficio ("server-only")
+  resgate.ts             consultarTelefone, clientePorTelefone, consultarCliente,
+                         aplicarBeneficio ("server-only")
+  comanda.ts             abrir/listar/detalhar/fechar comanda, consentimento,
+                         resumoComandas ("server-only")
   painel.ts              resultado por campanha, telefones de teste ("server-only")
   campanha.ts            PropostaCampanha, regras, desconto, códigos (puro)
   janelas.ts             janelas candidatas (puro)
@@ -265,8 +281,8 @@ supabase/schema.sql      colar no SQL Editor do Supabase
   WhatsApp); uma faixa no topo diz isso. Não faz parte do painel do restaurante. Estados: disponível (vagas
   livres + "Garantir minha mesa"), garantida, esgotada, usada, encerrada. Na demo, o
   painel "Telefones de teste" tem "ver a oferta que ele recebeu". A mensagem da
-  equipe manda digitar o telefone quando o cliente senta (guarda a vaga) e de novo na
-  conta.
+  equipe manda abrir a comanda pelo celular quando o cliente senta (guarda a vaga) e tocar
+  na mesa na conta.
 - **Resgate idempotente.** `resgatar_beneficio` trava a linha do benefício;
   se já existe resgate, devolve o mesmo com `novo: false`. `resgates.beneficio_id`
   é único como segunda barreira. O cliente pode reenviar à vontade.
@@ -277,11 +293,26 @@ supabase/schema.sql      colar no SQL Editor do Supabase
   qualquer dia; depois de `valido_ate` sempre recusa. Em produção, `false`.
 - **Expiração** é preguiçosa: `expirarVencidos()` roda nas leituras do painel
   e do salão e marca `emitido` vencido como `expirado`.
-- **Salão em dois momentos** (botões "Chegada" e "Conta", lembrados no aparelho).
-  Chegada: quem diz que recebeu a mensagem tem o telefone digitado; a consulta guarda
-  a vaga e a tela mostra "Mesa garantida" ou "Vaga guardada agora" e a fala fixa
-  `falaChegada`; não aplica. Conta: conta, pessoas, o script da conta e Aplicar.
-  Sem vaga ou sem oferta, as falas fixas valem nos dois momentos.
+- **Comanda pelo celular** (`lib/comanda.ts`). Substitui os botões "Chegada" e "Conta":
+  o salão digita mesa e celular uma vez. Abrir a comanda chama `consultarCliente`, a mesma
+  consulta de sempre, que guarda a vaga da oferta ali (o cupom fica garantido na abertura).
+  Na conta, o garçom toca na mesa em "Comandas"; `fecharComanda` relê a oferta no banco e
+  aplica pelo mesmo `aplicarBeneficio` (cálculo, teto e trava do resgate não mudam). Oferta
+  que caiu no meio do jantar: o fechamento recusa e a tela oferece "Fechar sem desconto".
+  Sem oferta, o fechamento grava a conta e a visita do cliente conhecido. Uma comanda aberta
+  por mesa e um benefício em no máximo uma comanda aberta (índices únicos parciais); o mesmo
+  telefone com comanda aberta recebe a mesma (`jaAberta`). Fechar é idempotente.
+  Telefone fora da base: a comanda guarda só os 4 últimos dígitos; se o cliente aceitar
+  receber ofertas do Comer Fora, ele vira cliente (`origem = 'salao'`, hash + 4 dígitos) e
+  `telefone_novo = true`. Sem aceite, nada além dos 4 dígitos é gravado.
+- **Para o iFood Comer Fora** (bloco no Hoje, `ParaIfood` em lib/painel.ts, 30 dias): novos
+  usuários do Comer Fora = clientes `delivery` ou `regiao` com resgate incremental; custo por
+  novo usuário = desconto dado a eles ÷ quantos; cupom honrado = comandas com oferta fechadas
+  com desconto ÷ comandas com oferta fechadas; telefone aceito = `telefone_novo` ÷ telefones
+  fora da base.
+- **QR da oferta** (aba Demo, `QrOferta`): link absoluto de `/oferta/<token>` montado com o
+  host da requisição, de um telefone de teste sem mesa garantida, de preferência cliente novo.
+  Só aparece depois que há campanha ativa.
 - **Salão** tem três respostas e só três: `ativo`, `nenhum`, `resgatado`.
   Telefone que não existe no banco é `nenhum`, igual a cliente sem benefício.
   Telefone sempre mascarado (`mascararTelefone`, formato `(11) 9••••-••41`).
@@ -683,6 +714,22 @@ resposta "já usado" no salão.
 | criado_em | timestamptz | |
 | entregue_em † | timestamptz null | quando o dono copiou a mensagem da equipe |
 
+### comandas †
+| coluna | tipo | nota |
+|---|---|---|
+| id | uuid pk | |
+| restaurante_id | uuid fk → restaurantes, cascade | |
+| mesa | smallint 1–999 | única entre as abertas do restaurante |
+| cliente_id | uuid null fk → clientes, cascade | null = telefone fora da base, sem aceite |
+| beneficio_id | uuid null fk → beneficios, cascade | oferta garantida na abertura; única entre as abertas |
+| telefone_final | char(4) | últimos 4 dígitos |
+| telefone_novo | boolean | não estava na base e aceitou entrar |
+| consentimento | boolean | aceitou receber ofertas do Comer Fora |
+| status | text | `aberta` \| `fechada` |
+| aberta_em, fechada_em | timestamptz | `fechada_em` só quando fechada |
+| valor_conta, desconto | numeric(10,2) null | gravados no fechamento |
+| pessoas | smallint null | 1 a 20 |
+
 ### controles †
 `(campanha_id, cliente_id)` pk, fk com cascade. Sorteados para não receber.
 
@@ -720,3 +767,7 @@ Execução só para `service_role`.
   com `motivo: "sem_vaga"`.
 - `POST /api/salao/aplicar {beneficio_id, valor_conta, pessoas}` → `{ok, novo,
   valorConta, desconto, aPagar, resgatadoEm}`; 409 se o benefício não está ativo.
+- `POST /api/salao/comandas {telefone, mesa}` → `{comanda, consulta, jaAberta}`; 400 se a
+  mesa já tem comanda aberta. `GET /api/salao/comandas` → `{comandas}`.
+- `POST /api/salao/comandas/[id]/fechar {valor_conta, pessoas, sem_desconto?}` → `{ok, novo,
+  mesa, valorConta, desconto, aPagar}`; 409 com `mensagem` se a oferta não vale mais.

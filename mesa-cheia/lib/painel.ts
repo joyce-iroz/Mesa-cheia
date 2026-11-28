@@ -10,6 +10,7 @@ import { segmentoAnonimo, visitouNaJanela } from "./segmentos";
 import { cadeirasRecuperadas, resumirCampanha, type LinhaResultado } from "./resultados";
 import { gerarClientesCompletos } from "./seed";
 import { formatarTelefoneCompleto, mascararPorFinal } from "./telefone";
+import { resumoComandas } from "./comanda";
 
 export type BeneficioPainel = {
   nome: string;
@@ -49,7 +50,25 @@ export type TelefoneResgatado = {
   resgatadoEm: string;
 };
 
+/**
+ * O que o restaurante entrega ao iFood Comer Fora: gente que só pedia delivery (ou pedia a
+ * mesma cozinha em outro lugar) e passou a comer no salão. É a meta da plataforma, não a do
+ * restaurante; ele mede clientes novos no horário.
+ */
+export type ParaIfood = {
+  deliveryNoSalao: number;     // clientes de delivery na primeira visita, com oferta
+  regiaoNoSalao: number;       // clientes da região (outros restaurantes) que vieram
+  custoPorUsuario: number | null; // desconto dado a eles ÷ quantos
+  comandas: number;            // comandas abertas pelo celular
+  comOferta: number;           // delas, com oferta garantida na abertura
+  honradas: number;            // fechadas com o desconto aplicado
+  fechadasComOferta: number;
+  telefonesNovos: number;      // telefones fora da base que aceitaram entrar
+  foraDaBase: number;          // telefones fora da base, aceitando ou não
+};
+
 export async function carregarPainel(id = RESTAURANTE_DEMO_ID): Promise<{
+  ifood: ParaIfood;
   campanhas: CampanhaPainel[];
   telefonesTeste: TelefoneTeste[];
   jaResgataram: TelefoneResgatado[];
@@ -171,10 +190,39 @@ export async function carregarPainel(id = RESTAURANTE_DEMO_ID): Promise<{
   const desde = `${somarDias(hoje, -30)}T00:00:00-03:00`;
   const recentes = resgates.filter((r) => new Date(r.criado_em).getTime() >= new Date(desde).getTime());
 
+  // Para o iFood: quem veio do delivery ou da região e usou a oferta no salão.
+  const beneficioPorId = new Map(beneficios.map((b) => [b.id, b]));
+  const delivery = new Set<string>();
+  const regiao = new Set<string>();
+  let descontoAquisicao = 0;
+  for (const r of recentes) {
+    const b = beneficioPorId.get(r.beneficio_id);
+    const cl = b && cliente.get(b.cliente_id);
+    if (!cl || !r.incremental) continue;
+    if (cl.origem === "delivery") delivery.add(cl.id);
+    else if (cl.origem === "regiao") regiao.add(cl.id);
+    else continue;
+    descontoAquisicao += r.desconto;
+  }
+  const adquiridos = delivery.size + regiao.size;
+  const salao = await resumoComandas(desde, id);
+  const ifood: ParaIfood = {
+    deliveryNoSalao: delivery.size,
+    regiaoNoSalao: regiao.size,
+    custoPorUsuario: adquiridos > 0 ? Math.round((descontoAquisicao / adquiridos) * 100) / 100 : null,
+    comandas: salao.abertas,
+    comOferta: salao.comOferta,
+    honradas: salao.honradas,
+    fechadasComOferta: salao.fechadasComOferta,
+    telefonesNovos: salao.telefonesNovos,
+    foraDaBase: salao.foraDaBase,
+  };
+
   const receitaNova30d =
     Math.round(recentes.filter((r) => r.incremental).reduce((a, r) => a + r.valor_conta - r.desconto, 0) * 100) / 100;
 
   return {
+    ifood,
     campanhas: linhas,
     telefonesTeste,
     jaResgataram,
