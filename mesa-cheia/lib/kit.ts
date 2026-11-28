@@ -25,7 +25,7 @@ O texto tem de ser desta campanha, não de uma qualquer:
 - Não suponha gênero ("senhor", "senhora") nem use apelido. Não peça que o cliente digite ou registre nada.
 - Não diga o nome do cliente no script: na mesa pode haver gente que não recebeu oferta. Fale em tom de conversa, só com quem deu o telefone. Não use marcadores como {nome}.
 - Não use frases de propaganda que serviriam para qualquer restaurante: ${FRASES_GENERICAS.map((f) => `"${f}"`).join(", ")}.
-- A campanha funciona como uma reserva, em dois momentos. Na chegada, quem recebeu a mensagem avisa e a recepção digita o telefone na tela, em "Chegada": a tela diz se a mesa está garantida e mostra uma fala pronta (você não escreve essa fala). Na conta, o atendente digita de novo, em "Conta", lê o script_garcom e aplica.
+- A campanha funciona como uma reserva, em dois momentos. Na chegada, a recepção abre a comanda da mesa pelo celular do cliente, em "Abrir comanda": a tela diz se a mesa está garantida e mostra uma fala pronta (você não escreve essa fala). Na conta, o atendente toca na mesa em "Comandas", lê o script_garcom e aplica.
 - mensagem_equipe cita o dia ("dados.dia"), o horário de início ("dados.hora_inicio") e o de fim ("dados.hora_fim") escritos do mesmo jeito, diz em poucas palavras quem recebeu a oferta e explica os dois momentos.
 - cartaz_titulo e cartaz_linha são o AVISO NA ENTRADA, lido por quem ainda não sentou. O título fala com esse público (ex.: quem nunca sentou no salão).
 - Só alguns clientes têm desconto; os outros da mesa e do salão não. Nenhum texto pode soar como desconto para todos:
@@ -36,7 +36,7 @@ O texto tem de ser desta campanha, não de uma qualquer:
 
 Responda só com um objeto JSON, sem texto fora dele, com exatamente estas chaves:
 - script_garcom: o que o atendente fala NA HORA DA CONTA, depois que a tela mostrou que ESTE cliente tem o benefício. O telefone JÁ FOI digitado: o script nunca fala em telefone. Não é boas-vindas (isso é na chegada). Termina perguntando se pode aplicar ("Posso aplicar?"). Palavras proibidas no script: telefone, digite, registrar, cadastro, senhor, senhora, bem-vindo, automaticamente, todos. Use "exemplo_de_script" como modelo de tom e tamanho e escreva uma variação sua. No máximo 45 palavras, tom falado, sem jargão de marketing.
-- mensagem_equipe: recado para o grupo de WhatsApp da equipe: campanha (dia, horário de início e fim, benefício, quem recebeu), vagas limitadas e quem confirmou já tem a mesa garantida. Na chegada: digitar o telefone de quem disser que recebeu a mensagem, em "Chegada", e ler a frase da tela. Na conta: digitar de novo, em "Conta", ler a frase e aplicar. Só tem desconto quem aparece na tela. Tom de recado interno.
+- mensagem_equipe: recado para o grupo de WhatsApp da equipe: campanha (dia, horário de início e fim, benefício, quem recebeu), vagas limitadas e quem confirmou já tem a mesa garantida. Na chegada: abrir a comanda da mesa pelo celular do cliente, em "Abrir comanda", e ler a frase da tela. Na conta: tocar na mesa em "Comandas", ler a frase e aplicar. Só tem desconto quem aparece na tela. Tom de recado interno.
 - cartaz_titulo: título do aviso na entrada, no máximo 6 palavras, sem a palavra desconto.
 - cartaz_linha: uma linha do aviso na entrada: quem recebeu a mensagem avisa na chegada. Sem a palavra desconto.
 Se a entrada tiver "erros_da_tentativa_anterior", corrija exatamente esses pontos.`;

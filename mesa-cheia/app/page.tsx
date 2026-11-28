@@ -10,6 +10,9 @@ export default function Inicio() {
         <Marca tamanho={32} />
         <span className="inicio-rotulo">Restaurante de demonstração</span>
         <h1>Cantina do Bairro</h1>
+        <p className="inicio-ifood">
+          Um recurso do iFood Comer Fora: o restaurante leva clientes que hoje só pedem delivery para as mesas vazias.
+        </p>
         <p className="legenda">Quem está usando?</p>
       </div>
       <div className="papeis">
@@ -33,9 +36,9 @@ export default function Inicio() {
           </div>
           <div>
             <strong>Sou o salão</strong>
-            <p>Digitar o telefone do cliente e aplicar o benefício na conta.</p>
+            <p>Abrir a comanda pelo celular do cliente, com o cupom já garantido, e fechar a conta.</p>
           </div>
-          <span className="chamada">Abrir teclado →</span>
+          <span className="chamada">Abrir comandas →</span>
         </Link>
       </div>
 

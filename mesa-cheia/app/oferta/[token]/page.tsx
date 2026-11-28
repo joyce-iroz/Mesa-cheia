@@ -1,10 +1,9 @@
 import { notFound } from "next/navigation";
-import { Marca } from "@/components/Marca";
 import { BotaoGarantir } from "@/components/BotaoGarantir";
 import { carregarOferta } from "@/lib/oferta";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "Sua oferta · Mesa Cheia", robots: { index: false, follow: false } };
+export const metadata = { title: "Sua oferta · iFood Comer Fora", robots: { index: false, follow: false } };
 
 const quando = new Intl.DateTimeFormat("pt-BR", {
   timeZone: "America/Sao_Paulo",
@@ -24,10 +23,10 @@ export default async function PaginaOferta({ params }: { params: Promise<{ token
   return (
     <main className="oferta-pagina">
       <p className="oferta-simulacao">
-        Simulação da tela do cliente. No produto, a oferta chega no app em que ele pede comida ou por WhatsApp; o
-        restaurante não vê esta tela.
+        Simulação da tela do cliente. No produto, a oferta aparece no app do iFood, na aba Comer Fora, ou por WhatsApp;
+        o restaurante não vê esta tela.
       </p>
-      <Marca />
+      <p className="oferta-origem">iFood · Comer Fora</p>
       <section className={`oferta-cartao oferta-${o.estado}`}>
         <span className="oferta-casa">{o.restaurante}</span>
         <h1>{o.beneficio}</h1>
@@ -48,7 +47,7 @@ export default async function PaginaOferta({ params }: { params: Promise<{ token
           <div className="oferta-ok">
             <b>Mesa garantida.</b>
             <span>
-              Ao chegar, avise que recebeu a mensagem e diga seu telefone. O desconto entra na conta. Vale até{" "}
+              Ao chegar, diga seu celular ao garçom: ele abre a sua comanda e o desconto já entra na conta. Vale até{" "}
               {quando.format(new Date(o.garantidaAte!))}.
             </span>
           </div>
@@ -72,7 +71,7 @@ export default async function PaginaOferta({ params }: { params: Promise<{ token
           </div>
         )}
       </section>
-      <p className="legenda oferta-rodape">Oferta pessoal, vale uma vez. Não precisa mostrar cupom.</p>
+      <p className="legenda oferta-rodape">Oferta pessoal, vale uma vez. Não precisa mostrar cupom: o seu celular abre a comanda.</p>
     </main>
   );
 }

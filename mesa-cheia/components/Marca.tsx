@@ -1,6 +1,6 @@
 import Link from "next/link";
 
-/** Logo: quadrado com uma mesa ocupada no meio. */
+/** Logo: quadrado com uma mesa ocupada no meio. O Mesa Cheia é um recurso do iFood Comer Fora. */
 export function Marca({ tamanho = 28 }: { tamanho?: number }) {
   return (
     <Link href="/" className="marca">
@@ -8,7 +8,10 @@ export function Marca({ tamanho = 28 }: { tamanho?: number }) {
         <rect x="1" y="1" width="26" height="26" rx="8" fill="none" stroke="#ff5a4e" strokeWidth="2" />
         <circle cx="14" cy="14" r="5" fill="#ff5a4e" />
       </svg>
-      <span>Mesa Cheia</span>
+      <span className="marca-nome">
+        Mesa Cheia
+        <small>iFood Comer Fora</small>
+      </span>
     </Link>
   );
 }

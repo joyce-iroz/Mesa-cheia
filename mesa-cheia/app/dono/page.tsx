@@ -1,7 +1,7 @@
 import Link from "next/link";
 
 /** Troque a cada entrega: mostra na aba Demo qual versão está no ar. */
-const VERSAO = "27/11 · sem o botão de simular";
+const VERSAO = "28/11 · comanda pelo celular, bloco iFood e QR da oferta";
 import { Fragment } from "react";
 import { BotaoResetar } from "@/components/BotaoResetar";
 import { Marca } from "@/components/Marca";
@@ -12,13 +12,14 @@ import { KitAtivacao } from "@/components/KitAtivacao";
 import { Planejador } from "@/components/Planejador";
 import { Tentativas } from "@/components/Tentativas";
 import { Info } from "@/components/Info";
+import { QrOferta } from "@/components/QrOferta";
 import { listarPlanejamentos, type PlanejamentoView } from "@/lib/planejador";
 import { carregarRegras, carregarRestaurante, obterResumoOcupacao } from "@/lib/dados";
 import { hojeNoFuso, nomeMes, NOMES_DIA, formatarDataCurta, formatarHora, formatarMoeda, horaDoTime, horasDeFuncionamento, type Restaurante } from "@/lib/dominio";
 import type { Regras } from "@/lib/campanha";
 import { contextoDaJanela, type ContextoJanela } from "@/lib/emissao";
 import { descreverErro } from "@/lib/erros";
-import { carregarPainel, type CampanhaPainel, type TelefoneResgatado, type TelefoneTeste } from "@/lib/painel";
+import { carregarPainel, type CampanhaPainel, type ParaIfood, type TelefoneResgatado, type TelefoneTeste } from "@/lib/painel";
 import { textoBeneficio, comprometidoNoPeriodo, diasEntre, DIAS_DO_TETO } from "@/lib/campanha";
 import { canibalizadoEmAlerta } from "@/lib/resultados";
 import { rotuloSegmento } from "@/lib/segmentos";
@@ -143,6 +144,7 @@ export default async function Dono({ searchParams }: { searchParams: Promise<Bus
               receitaNova={painel.receitaNova30d}
               ticketMedio={restauranteInfo!.ticket_medio}
             />
+            <BlocoIfood m={painel.ifood} />
             <section className="cartao-painel" aria-labelledby="t-plan">
               <Planejador inicial={planejamentos.find((x) => x.status === "proposta") ?? null} />
             </section>
@@ -194,6 +196,17 @@ export default async function Dono({ searchParams }: { searchParams: Promise<Bus
 
         {aba === "demo" && (
           <>
+            {painel && (() => {
+              // Para a banca: de preferência um cliente novo, ainda sem mesa garantida.
+              const t =
+                painel.telefonesTeste.find((x) => x.esperadoIncremental && !x.garantida) ??
+                painel.telefonesTeste.find((x) => !x.garantida);
+              return t ? (
+                <QrOferta token={t.token} telefone={t.telefone} nome={t.nome} />
+              ) : (
+                <p className="aviso">Aprove uma campanha na aba Hoje para aparecer o QR da oferta.</p>
+              );
+            })()}
             {painel && <TelefonesTeste telefones={painel.telefonesTeste} jaResgataram={painel.jaResgataram} />}
             {planejamentos.length > 0 && <RegistroPlanejador planos={planejamentos} />}
             <p className="legenda versao">
@@ -352,6 +365,64 @@ function Destaque({
         </div>
       </section>
     </>
+  );
+}
+
+/**
+ * O resultado que interessa à plataforma: gente do iFood que passou a comer no salão. O
+ * restaurante sozinho não acha esse público; quem tem o histórico de delivery é o iFood.
+ */
+function BlocoIfood({ m }: { m: ParaIfood }) {
+  const adquiridos = m.deliveryNoSalao + m.regiaoNoSalao;
+  const pct = (a: number, b: number) => (b > 0 ? `${Math.round((a / b) * 100)}%` : "—");
+  return (
+    <section className="cartao-painel ifood" aria-labelledby="t-ifood">
+      <div className="cabecalho-cartao">
+        <h2 id="t-ifood">Para o iFood Comer Fora</h2>
+        <span className="legenda">últimos 30 dias</span>
+      </div>
+      <div className="ifood-numeros">
+        <div className="ifood-principal">
+          <span className="kpi-rotulo">
+            Novos usuários do Comer Fora{" "}
+            <Info texto="Clientes que só pediam delivery desta casa, ou pediam a mesma cozinha em outros restaurantes, e vieram ao salão com a oferta. Contam só os que não vinham naquele horário." />
+          </span>
+          <b className="destaque-valor verde">{fmt.format(adquiridos)}</b>
+          <small>
+            {m.deliveryNoSalao} do delivery desta casa · {m.regiaoNoSalao} da região
+          </small>
+        </div>
+        <div className="mini-kpi">
+          <span>
+            Custo por novo usuário <Info texto="Desconto dado a esses clientes ÷ quantos vieram. Quem paga é o restaurante, dentro do teto que ele definiu." />
+          </span>
+          <b>{m.custoPorUsuario === null ? "—" : formatarMoeda(m.custoPorUsuario)}</b>
+          <small>em desconto, pago pelo restaurante</small>
+        </div>
+        <div className="mini-kpi">
+          <span>
+            Cupom honrado na conta{" "}
+            <Info texto="Comandas abertas com oferta garantida que fecharam com o desconto aplicado. Cupom não aceito no salão é a reclamação mais comum de quem usa cupom para comer fora." />
+          </span>
+          <b className={m.fechadasComOferta > 0 && m.honradas === m.fechadasComOferta ? "verde" : undefined}>
+            {pct(m.honradas, m.fechadasComOferta)}
+          </b>
+          <small>
+            {m.honradas} de {m.fechadasComOferta} comandas com oferta
+          </small>
+        </div>
+        <div className="mini-kpi">
+          <span>
+            Telefone aceito no salão{" "}
+            <Info texto="Telefones que não estavam na base, digitados ao abrir a comanda, e que aceitaram receber ofertas. Viram público das próximas campanhas." />
+          </span>
+          <b>{pct(m.telefonesNovos, m.foraDaBase)}</b>
+          <small>
+            {m.telefonesNovos} de {m.foraDaBase} telefones novos · {m.comandas} comandas pelo celular
+          </small>
+        </div>
+      </div>
+    </section>
   );
 }
 

@@ -6,6 +6,7 @@
 drop function if exists resgatar_beneficio(uuid, numeric, numeric, boolean, date, smallint);
 drop function if exists resgatar_beneficio(uuid, numeric, numeric, boolean, date, smallint, smallint);
 drop function if exists reservar_beneficio(uuid, text, timestamptz, numeric);
+drop table if exists comandas cascade;
 drop table if exists leads cascade;
 drop table if exists controles cascade;
 drop table if exists kits cascade;
@@ -205,6 +206,34 @@ create table planejamento_tentativas (
   unique (planejamento_id, numero)
 );
 
+-- Comanda aberta pelo celular. O salão digita o telefone e a mesa uma vez, na chegada:
+-- se houver oferta, a vaga fica guardada ali mesmo; na conta, basta tocar na mesa.
+-- Telefone em claro nunca: a comanda liga ao cliente por cliente_id. Telefone que não está
+-- na base só vira cliente (hash + 4 últimos dígitos) se ele aceitar receber ofertas do
+-- Comer Fora; aí telefone_novo = true. Sem aceite, a comanda guarda só os 4 últimos dígitos.
+create table comandas (
+  id              uuid primary key default gen_random_uuid(),
+  restaurante_id  uuid not null references restaurantes(id) on delete cascade,
+  mesa            smallint not null check (mesa between 1 and 999),
+  cliente_id      uuid references clientes(id) on delete cascade,
+  beneficio_id    uuid references beneficios(id) on delete cascade,
+  telefone_final  char(4) not null,
+  telefone_novo   boolean not null default false,  -- não estava na base e aceitou entrar
+  consentimento   boolean not null default false,  -- aceitou receber ofertas do Comer Fora
+  status          text not null default 'aberta' check (status in ('aberta', 'fechada')),
+  aberta_em       timestamptz not null default now(),
+  fechada_em      timestamptz,
+  valor_conta     numeric(10,2) check (valor_conta is null or valor_conta >= 0),
+  desconto        numeric(10,2) check (desconto is null or desconto >= 0),
+  pessoas         smallint check (pessoas is null or pessoas between 1 and 20),
+  check (not telefone_novo or consentimento),
+  check ((status = 'fechada') = (fechada_em is not null))
+);
+-- Uma comanda aberta por mesa, e um benefício em no máximo uma comanda aberta.
+create unique index comandas_mesa_aberta_idx on comandas (restaurante_id, mesa) where status = 'aberta';
+create unique index comandas_beneficio_aberta_idx on comandas (beneficio_id) where status = 'aberta' and beneficio_id is not null;
+create index comandas_periodo_idx on comandas (restaurante_id, aberta_em desc);
+
 create table regras (
   restaurante_id      uuid primary key references restaurantes(id) on delete cascade,
   teto_mes            numeric(10,2) not null check (teto_mes >= 0),            -- R$ por mês
@@ -226,6 +255,7 @@ alter table planejamentos enable row level security;
 alter table kits enable row level security;
 alter table controles enable row level security;
 alter table leads enable row level security;
+alter table comandas enable row level security;
 alter table planejamento_tentativas enable row level security;
 alter table regras       enable row level security;
 

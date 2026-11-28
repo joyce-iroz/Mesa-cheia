@@ -203,8 +203,8 @@ export function conferirEspecifico(
   const equipe = baixo(kit.mensagem_equipe);
   if (!equipe.includes("receb")) erros.push(`mensagem_equipe precisa dizer que só quem recebeu a oferta tem desconto`);
   if (!equipe.includes("vaga")) erros.push(`mensagem_equipe precisa dizer que as vagas são limitadas`);
-  if (!/cheg|entrada|sent/.test(equipe)) erros.push(`mensagem_equipe precisa dizer o que fazer na chegada: digitar o telefone de quem disser que recebeu a mensagem`);
-  if (!/conta|fechamento/.test(equipe)) erros.push(`mensagem_equipe precisa dizer o que fazer na conta: digitar de novo e aplicar`);
+  if (!/cheg|entrada|sent/.test(equipe)) erros.push(`mensagem_equipe precisa dizer o que fazer na chegada: abrir a comanda da mesa pelo celular do cliente`);
+  if (!/conta|fechamento/.test(equipe)) erros.push(`mensagem_equipe precisa dizer o que fazer na conta: tocar na mesa em Comandas e aplicar`);
   if (!equipe.includes("tela")) erros.push(`mensagem_equipe precisa dizer que só tem desconto quem aparece na tela`);
   if (!equipe.includes(e.dia)) erros.push(`mensagem_equipe precisa citar o dia (${e.dia})`);
   if (!equipe.includes(baixo(e.hora_inicio))) erros.push(`mensagem_equipe precisa citar o horário de início (${e.hora_inicio})`);
@@ -281,8 +281,8 @@ export function kitTemplate(e: EntradaKit): TextosKit {
     mensagem_equipe:
       `Pessoal, campanha ${e.janela}: ${b} só para quem recebeu a oferta (${e.publico.quem}). ` +
       `Começa ${e.dia} às ${e.hora_inicio}. As vagas são limitadas e quem confirmou pela mensagem já tem a mesa garantida. ` +
-      `Na chegada: quem disser que recebeu a mensagem, digitem o telefone na tela do salão, em "Chegada", e leiam a frase que aparece. ` +
-      `Na conta: digitem de novo, em "Conta", leiam a frase da tela e toquem em Aplicar. ` +
+      `Na chegada: abram a comanda da mesa pelo celular do cliente, em "Abrir comanda", e leiam a frase que aparece. ` +
+      `Na conta: em "Comandas", toquem na mesa, leiam a frase da tela e toquem em "Aplicar e fechar a conta". ` +
       `Só tem desconto quem aparece na tela; para quem não aparece, a tela também mostra o que dizer.`,
     cartaz_titulo: t.titulo,
     cartaz_linha: t.linha,

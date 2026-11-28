@@ -59,7 +59,30 @@ export async function consultarTelefone(entrada: string, id = RESTAURANTE_DEMO_I
     .maybeSingle();
   if (error) throw error;
   if (!cliente) return { tipo: "nenhum" };
+  return consultarCliente(cliente as { id: string; nome: string }, id);
+}
 
+/** Telefone → cliente do restaurante (só pelo hash). Null se o número não está na base. */
+export async function clientePorTelefone(entrada: string, id = RESTAURANTE_DEMO_ID) {
+  const digitos = normalizarTelefone(entrada);
+  if (!/^55\d{11}$/.test(digitos)) throw new EntradaInvalidaError("Digite DDD e número, 11 dígitos.");
+  const { data, error } = await supabaseServidor()
+    .from("clientes")
+    .select("id, nome")
+    .eq("restaurante_id", id)
+    .eq("telefone_hash", hashTelefone(digitos))
+    .maybeSingle();
+  if (error) throw error;
+  return { digitos, hash: hashTelefone(digitos), cliente: (data as { id: string; nome: string } | null) ?? null };
+}
+
+/**
+ * O que o salão vê para um cliente já identificado: oferta ativa (e guarda a vaga),
+ * oferta já usada ou nada. Usada pela consulta por telefone e pela comanda.
+ */
+export async function consultarCliente(cliente: { id: string; nome: string }, id = RESTAURANTE_DEMO_ID): Promise<RespostaConsulta> {
+  const db = supabaseServidor();
+  await expirarVencidos();
   const { data: lista, error: e2 } = await db
     .from("beneficios")
     .select(`reserva_ate, reserva_origem, ${BENEFICIO_COM_CAMPANHA}`)

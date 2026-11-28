@@ -810,3 +810,48 @@ code, .mono { font-family: var(--fonte-mono); }
 .salao-modo { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; border-radius: 12px; background: var(--rebaixo); border: 1px solid var(--borda); }
 .salao-modo button { font: inherit; font-size: 15px; font-weight: 600; min-height: 44px; border: 0; border-radius: 9px; background: transparent; color: var(--texto-suave); cursor: pointer; }
 .salao-modo button[aria-pressed="true"] { background: var(--superficie-2); color: var(--texto); box-shadow: inset 0 0 0 1px var(--borda-forte); }
+
+/* Comanda aberta pelo celular */
+.salao-qtd { display: inline-block; margin-left: 8px; min-width: 22px; padding: 1px 7px; border-radius: 999px; background: var(--vermelho-cheio); color: #fff; font-size: 13px; }
+.salao-mesa { display: flex; align-items: center; justify-content: center; gap: 12px; font-size: 14px; color: var(--texto-suave); }
+.salao-mesa .mesa { min-height: 52px; }
+.mesa.mesa-ocupada { border-color: var(--vermelho-borda); }
+.mesa.mesa-ocupada small { color: var(--vermelho-texto-fraco); }
+.cartao-destaque.cartao-destaque-neutro { color: var(--texto); font-size: 32px; }
+.cartao.consentimento { gap: 12px; padding: 16px; border-style: dashed; }
+.consentimento-botoes { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.consentimento-botoes .botao-grande { min-height: 52px; font-size: 16px; }
+.salao-status.verde { color: var(--verde); }
+.lista-comandas { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.comanda { width: 100%; display: grid; grid-template-columns: 64px minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 12px 14px; border-radius: 16px; border: 1px solid var(--borda-forte); background: var(--superficie); color: var(--texto); font: inherit; text-align: left; cursor: pointer; min-height: 72px; }
+.comanda:hover { border-color: var(--texto-suave); }
+.comanda.comanda-oferta { border-color: var(--vermelho-borda); }
+.comanda-mesa { display: flex; flex-direction: column; align-items: center; font-family: var(--fonte-titulo); font-size: 28px; font-weight: 700; line-height: 1; }
+.comanda-mesa small { font-family: var(--fonte-texto); font-size: 11px; font-weight: 500; color: var(--texto-suave); margin-bottom: 2px; }
+.comanda-info { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.comanda-info b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.comanda-info span, .comanda-info small { font-size: 13px; color: var(--texto-suave); }
+.comanda-selo { font-size: 12px; font-weight: 600; padding: 4px 8px; border-radius: 999px; background: var(--vermelho-fundo); color: var(--vermelho-texto-medio); text-align: center; max-width: 120px; }
+.comanda-selo.comanda-selo-neutro { background: var(--superficie-2); color: var(--texto-suave); font-weight: 500; }
+
+/* Bloco "Para o iFood Comer Fora" */
+.ifood-numeros { display: grid; grid-template-columns: 1fr; gap: 10px; }
+@media (min-width: 720px) { .ifood-numeros { grid-template-columns: 1.4fr 1fr 1fr 1fr; } }
+.ifood-principal { display: flex; flex-direction: column; gap: 4px; padding: 14px 16px; border-radius: 12px; background: var(--verde-fundo); border: 1px solid var(--verde-borda); }
+.ifood-principal small { font-size: 13px; color: var(--verde-texto); }
+.ifood-principal .destaque-valor { font-size: 48px; }
+
+/* QR da oferta, aba Demo */
+.qr-oferta { display: grid; grid-template-columns: 1fr; gap: 20px; align-items: center; margin-bottom: 16px; }
+@media (min-width: 720px) { .qr-oferta { grid-template-columns: 220px 1fr; } }
+.qr-imagem { width: 100%; max-width: 220px; justify-self: center; background: #fff; border-radius: 12px; padding: 6px; }
+.qr-imagem svg { display: block; width: 100%; height: auto; }
+.qr-texto h2 { margin: 0 0 10px; }
+.qr-texto ol { margin: 0 0 12px; padding-left: 20px; display: flex; flex-direction: column; gap: 10px; color: var(--texto-2); line-height: 1.45; }
+.qr-texto a { color: var(--vermelho); }
+
+/* Selo iFood Comer Fora */
+.marca .marca-nome { display: flex; flex-direction: column; line-height: 1.05; }
+.marca .marca-nome small { font-family: var(--fonte-texto); font-size: 11px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--vermelho); }
+.inicio-ifood { margin: 8px 0 12px; color: var(--texto-2); font-size: 16px; line-height: 1.45; max-width: 46ch; }
+.oferta-origem { margin: 0; font-size: 13px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--vermelho); }
