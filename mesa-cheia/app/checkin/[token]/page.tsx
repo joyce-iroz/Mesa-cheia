@@ -24,8 +24,7 @@ export default async function PaginaCheckin({
   return (
     <main className="oferta-pagina">
       <p className="oferta-simulacao">
-        Simulação da tela do app do iFood. No produto, você já está logado e o check-in é um toque; aqui, escolha um cliente
-        de teste.
+        Demonstração: no app do iFood você já entra logado e o check-in é um toque. Aqui você escolhe quem é.
       </p>
       <p className="oferta-origem">iFood · Comer Fora</p>
       <section className="oferta-cartao">

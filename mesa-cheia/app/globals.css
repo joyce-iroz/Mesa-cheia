@@ -989,3 +989,6 @@ code, .mono { font-family: var(--fonte-mono); }
 .bastidores { margin-top: 16px; }
 .bastidores[open] > summary { margin-bottom: 16px; }
 a.botao { text-decoration: none; display: inline-flex; align-items: center; justify-content: center; }
+.checkin-bloco { display: flex; flex-direction: column; gap: 10px; padding: 14px; border-radius: 14px; border: 1px solid var(--borda-forte); }
+.checkin-bloco h2 { margin: 0; font-size: 16px; font-weight: 600; }
+.checkin-bloco .legenda { margin-top: -6px; }

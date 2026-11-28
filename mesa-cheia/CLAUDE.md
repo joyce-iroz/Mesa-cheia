@@ -122,7 +122,7 @@ app/
   api/salao/comandas/[id]/fechar        POST {valor_conta, pessoas, sem_desconto?}: fecha, idempotente
   api/salao/comandas/[id]/consentimento POST {telefone}: telefone novo aceitou ofertas
   q/[token]/route.ts     GET: QR impresso da mesa; conta o escaneamento e leva a /checkin/[token]
-  checkin/[token]/page.tsx  check-in na mesa (simula a tela do app do iFood; clientes de teste)
+  checkin/[token]/page.tsx  check-in na mesa (simula o app do iFood): "Tenho uma oferta" (clientes de teste) ou "Primeira vez aqui" (celular)
   api/checkin/[token]    POST {escaneamento, telefone}: abre a comanda da mesa (origem "qr")
   dono/kit/[campanhaId]/imprimir  material da campanha em A4: aviso da entrada e folha da equipe
   dono/salao/imprimir    material fixo: um display por mesa com o QR de check-in (imprime uma vez)
