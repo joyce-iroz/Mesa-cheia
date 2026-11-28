@@ -114,3 +114,7 @@ export function formatarJanela(data: string, inicio: number, fim: number): strin
 const NOMES_MES = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
 /** "2026-12" → "dezembro" */
 export const nomeMes = (anoMes: string) => NOMES_MES[Number(anoMes.slice(5, 7)) - 1] ?? anoMes;
+
+/** Mesas do salão para o material impresso: 4 lugares por mesa (a demo não cadastra mesas). */
+export const LUGARES_POR_MESA = 4;
+export const mesasDoRestaurante = (capacidade: number) => Math.max(1, Math.ceil(capacidade / LUGARES_POR_MESA));

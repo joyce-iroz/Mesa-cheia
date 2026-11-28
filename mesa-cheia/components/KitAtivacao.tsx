@@ -8,11 +8,12 @@ import { copiar } from "@/lib/copiar";
 
 export type ItemKit = { campanhaId: string; rotulo: string; beneficio: string; kit: Kit | null };
 
-type Aba = "script" | "equipe" | "cartaz";
+type Aba = "script" | "equipe" | "cartaz" | "display";
 const ABAS: { id: Aba; rotulo: string }[] = [
   { id: "script", rotulo: "Script da conta" },
   { id: "equipe", rotulo: "Mensagem para a equipe" },
   { id: "cartaz", rotulo: "Aviso na entrada" },
+  { id: "display", rotulo: "Display da mesa" },
 ];
 
 const dataHora = new Intl.DateTimeFormat("pt-BR", {
@@ -53,7 +54,7 @@ export function KitAtivacao({ itens }: { itens: ItemKit[] }) {
   }
 
   // Edição pelo dono: os quatro textos de uma vez; o servidor confere as mesmas regras.
-  const [editando, setEditando] = useState<null | Record<"script_garcom" | "mensagem_equipe" | "cartaz_titulo" | "cartaz_linha", string>>(null);
+  const [editando, setEditando] = useState<null | Record<"script_garcom" | "mensagem_equipe" | "cartaz_titulo" | "cartaz_linha" | "display_titulo" | "display_linha", string>>(null);
   const [errosEdicao, setErrosEdicao] = useState<string[]>([]);
   const [salvando, setSalvando] = useState(false);
 
@@ -83,7 +84,13 @@ export function KitAtivacao({ itens }: { itens: ItemKit[] }) {
   async function copiarAba(qual: Aba) {
     if (!kit) return;
     const texto =
-      qual === "script" ? mostrarMarcador(kit.script_garcom) : qual === "equipe" ? kit.mensagem_equipe : `${kit.cartaz_titulo}\n${kit.cartaz_linha}`;
+      qual === "script"
+        ? mostrarMarcador(kit.script_garcom)
+        : qual === "equipe"
+          ? kit.mensagem_equipe
+          : qual === "display"
+            ? `${kit.display_titulo}\n${kit.display_linha}`
+            : `${kit.cartaz_titulo}\n${kit.cartaz_linha}`;
     const ok = await copiar(texto);
     if (!ok) return setAviso("Não consegui copiar. Selecione o texto e copie à mão.");
     if (qual === "equipe") {
@@ -139,6 +146,8 @@ export function KitAtivacao({ itens }: { itens: ItemKit[] }) {
                     mensagem_equipe: kit.mensagem_equipe,
                     cartaz_titulo: kit.cartaz_titulo,
                     cartaz_linha: kit.cartaz_linha,
+                    display_titulo: kit.display_titulo,
+                    display_linha: kit.display_linha,
                   });
                 }}
               >
@@ -169,6 +178,8 @@ export function KitAtivacao({ itens }: { itens: ItemKit[] }) {
                   ["mensagem_equipe", "Mensagem para a equipe", "Vai para o grupo da equipe. Explique a chegada e a conta, e que só tem desconto quem aparece na tela.", 4],
                   ["cartaz_titulo", "Título do aviso na entrada", "Até 6 palavras, sem falar em desconto. Todo mundo lê.", 1],
                   ["cartaz_linha", "Linha do aviso na entrada", "Quem recebeu a mensagem avisa na chegada.", 2],
+                  ["display_titulo", "Título do display da mesa", "Até 6 palavras. Vai ao lado do QR de cada mesa: sem desconto nem valor.", 1],
+                  ["display_linha", "Linha do display da mesa", "Pede para escanear o código e seguir a casa no iFood Comer Fora.", 2],
                 ] as const
               ).map(([campo, rotulo, ajuda, linhas]) => (
                 <label key={campo} className="campo">
@@ -231,7 +242,19 @@ export function KitAtivacao({ itens }: { itens: ItemKit[] }) {
                 <span>{kit.cartaz_linha}</span>
               </div>
             )}
+            {aba === "display" && (
+              <>
+                <div className="kit-cartaz">
+                  <strong>{kit.display_titulo}</strong>
+                  <span>{kit.display_linha}</span>
+                </div>
+                <p className="legenda">Impresso em cada mesa, ao lado de um QR próprio da mesa. Quem escaneia pode seguir a casa.</p>
+              </>
+            )}
             <div className="kit-acoes">
+              <a className="botao primario" href={`/dono/kit/${item.campanhaId}/imprimir`}>
+                Imprimir material do salão
+              </a>
               <button type="button" className="botao" onClick={() => copiarAba(aba)}>
                 {aba === "equipe" ? (kit.entregue_em ? "Copiar de novo" : "Copiar e marcar como entregue") : "Copiar"}
               </button>

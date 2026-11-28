@@ -11,7 +11,7 @@ import { supabaseServidor } from "./supabase/server";
 import { gerarJson, LimiteError, modeloConfigurado, SemChaveError } from "./llm";
 import { COLUNAS_CAMPANHA, carregarRestaurante, lerCampanha, type CampanhaRegistro } from "./dados";
 import { textoBeneficio } from "./campanha";
-import { FRASES_GENERICAS, entradaKit, kitTemplate, validarKit, type EntradaKit, type TextosKit } from "./kit-regras";
+import { CAMPOS_KIT, DISPLAY_FIXO, FRASES_GENERICAS, entradaKit, kitTemplate, validarKit, type EntradaKit, type TextosKit } from "./kit-regras";
 
 const INSTRUCAO_KIT = `Você escreve textos curtos para a equipe de um restaurante divulgar uma campanha.
 Você só escreve texto. Não invente valores, datas, horários, prazos ou condições além dos que estão em "dados".
@@ -33,12 +33,15 @@ O texto tem de ser desta campanha, não de uma qualquer:
   deste cliente: não pede telefone e diz que o desconto é dele ("sua conta tem", "você recebeu").
 - O aviso na entrada é lido por todos: não fala em desconto nem cita valor; fala só com quem recebeu a mensagem e pede para avisar na chegada.
 - A mensagem da equipe diz que só tem desconto quem aparece na tela.
+- display_titulo e display_linha são o DISPLAY DE MESA, impresso ao lado de um QR code em cada mesa e lido por todos os que sentam, inclusive quem não recebeu oferta. Ele convida a escanear o código e seguir a casa no iFood Comer Fora, para receber convites para voltar. Nunca fala em desconto, cupom, grátis nem cita valor.
 
 Responda só com um objeto JSON, sem texto fora dele, com exatamente estas chaves:
 - script_garcom: o que o atendente fala NA HORA DA CONTA, depois que a tela mostrou que ESTE cliente tem o benefício. O telefone JÁ FOI digitado: o script nunca fala em telefone. Não é boas-vindas (isso é na chegada). Termina perguntando se pode aplicar ("Posso aplicar?"). Palavras proibidas no script: telefone, digite, registrar, cadastro, senhor, senhora, bem-vindo, automaticamente, todos. Use "exemplo_de_script" como modelo de tom e tamanho e escreva uma variação sua. No máximo 45 palavras, tom falado, sem jargão de marketing.
 - mensagem_equipe: recado para o grupo de WhatsApp da equipe: campanha (dia, horário de início e fim, benefício, quem recebeu), vagas limitadas e quem confirmou já tem a mesa garantida. Na chegada: abrir a comanda da mesa pelo celular do cliente, em "Abrir comanda", e ler a frase da tela. Na conta: tocar na mesa em "Comandas", ler a frase e aplicar. Só tem desconto quem aparece na tela. Tom de recado interno.
 - cartaz_titulo: título do aviso na entrada, no máximo 6 palavras, sem a palavra desconto.
 - cartaz_linha: uma linha do aviso na entrada: quem recebeu a mensagem avisa na chegada. Sem a palavra desconto.
+- display_titulo: título do display de mesa, no máximo 6 palavras, sem desconto nem valor.
+- display_linha: uma linha do display de mesa: pede para escanear o código e diz que é pelo iFood Comer Fora. Use "exemplo_de_display" como modelo de tom.
 Se a entrada tiver "erros_da_tentativa_anterior", corrija exatamente esses pontos.`;
 
 const TENTATIVAS_KIT = 2; // uma tentativa e mais uma
@@ -86,6 +89,7 @@ export async function escreverKitComModelo(campanhaId: string): Promise<Resultad
         JSON.stringify({
           dados: entrada,
           exemplo_de_script: kitTemplate(entrada).script_garcom,
+          exemplo_de_display: DISPLAY_FIXO,
           ...(erros.length ? { erros_da_tentativa_anterior: erros } : {}),
         }),
         15_000,
@@ -138,10 +142,16 @@ const entradaDa = (c: CampanhaKit, r: RestauranteKit) =>
  * que pede telefone ou diz "senhor") é trocado pelo texto fixo do público na exibição,
  * no painel e no salão. Texto editado pelo dono passou nas regras ao salvar e fica.
  */
-export function kitAtual(kit: Kit, c: CampanhaKit, r: RestauranteKit): Kit {
+export function kitAtual(kitGravado: Kit, c: CampanhaKit, r: RestauranteKit): Kit {
+  // Kit de antes do display de mesa: os dois campos vêm do texto fixo, sem trocar o resto.
+  const kit: Kit = {
+    ...kitGravado,
+    display_titulo: kitGravado.display_titulo || DISPLAY_FIXO.display_titulo,
+    display_linha: kitGravado.display_linha || DISPLAY_FIXO.display_linha,
+  };
   if (kit.modelo === MODELO_DONO) return kit;
   const entrada = entradaDa(c, r);
-  const textos = { script_garcom: kit.script_garcom, mensagem_equipe: kit.mensagem_equipe, cartaz_titulo: kit.cartaz_titulo, cartaz_linha: kit.cartaz_linha };
+  const textos = Object.fromEntries(CAMPOS_KIT.map((k) => [k, kit[k]])) as TextosKit;
   const v = validarKit(JSON.stringify(textos), { tipo: c.tipo, valor: c.valor, limite: c.limite_por_conta }, entrada);
   if (v.ok) return kit;
   return { ...kit, ...kitTemplate(entrada), modelo: null, substituido: true };
@@ -153,11 +163,14 @@ const NOMES_CAMPO: Record<string, string> = {
   mensagem_equipe: "A mensagem para a equipe",
   cartaz_titulo: "O título do aviso na entrada",
   cartaz_linha: "A linha do aviso na entrada",
+  display_titulo: "O título do display de mesa",
+  display_linha: "A linha do display de mesa",
 };
+const CAMPO_RE = new RegExp(`\\b(${CAMPOS_KIT.join("|")})\\b`, "g");
 const paraODono = (erro: string) =>
   erro
-    .replace(/^(script_garcom|mensagem_equipe|cartaz_titulo|cartaz_linha)\b/, (c) => NOMES_CAMPO[c])
-    .replace(/\b(script_garcom|mensagem_equipe|cartaz_titulo|cartaz_linha)\b/g, (c) => NOMES_CAMPO[c].toLowerCase());
+    .replace(new RegExp(`^(${CAMPOS_KIT.join("|")})\\b`), (c) => NOMES_CAMPO[c])
+    .replace(CAMPO_RE, (c) => NOMES_CAMPO[c].toLowerCase());
 
 /**
  * O dono editou o kit no painel. Passa pelas mesmas regras do texto da IA (números do
@@ -168,7 +181,7 @@ export async function salvarKitEditado(
   entrada: unknown,
 ): Promise<{ ok: true } | { ok: false; erros: string[] }> {
   const o = (entrada ?? {}) as Record<string, unknown>;
-  const campos = ["script_garcom", "mensagem_equipe", "cartaz_titulo", "cartaz_linha"] as const;
+  const campos = CAMPOS_KIT;
   const textos = Object.fromEntries(campos.map((k) => [k, typeof o[k] === "string" ? (o[k] as string).trim() : ""])) as TextosKit;
   const db = supabaseServidor();
   const { data, error } = await db.from("campanhas").select(COLUNAS_CAMPANHA).eq("id", campanhaId).maybeSingle();
@@ -192,7 +205,7 @@ export async function carregarKits(campanhaIds: string[]): Promise<Map<string, K
   if (!campanhaIds.length) return new Map();
   const { data, error } = await supabaseServidor()
     .from("kits")
-    .select("campanha_id, script_garcom, mensagem_equipe, cartaz_titulo, cartaz_linha, modelo, criado_em, entregue_em")
+    .select("campanha_id, script_garcom, mensagem_equipe, cartaz_titulo, cartaz_linha, display_titulo, display_linha, modelo, criado_em, entregue_em")
     .in("campanha_id", campanhaIds);
   if (error) throw error;
   return new Map((data as Kit[]).map((k) => [k.campanha_id, k]));

@@ -1,7 +1,7 @@
 import Link from "next/link";
 
 /** Troque a cada entrega: mostra na aba Demo qual versão está no ar. */
-const VERSAO = "28/11 · comanda pelo celular, bloco iFood e QR da oferta";
+const VERSAO = "28/11 · kit de salão (QR por mesa, cola), resumo do dia, HMAC";
 import { Fragment } from "react";
 import { BotaoResetar } from "@/components/BotaoResetar";
 import { Marca } from "@/components/Marca";
@@ -13,6 +13,9 @@ import { Planejador } from "@/components/Planejador";
 import { Tentativas } from "@/components/Tentativas";
 import { Info } from "@/components/Info";
 import { QrOferta } from "@/components/QrOferta";
+import { ResumoDia } from "@/components/ResumoDia";
+import { fatosDeHoje } from "@/lib/resumo";
+import { resumoTemplate } from "@/lib/resumo-regras";
 import { listarPlanejamentos, type PlanejamentoView } from "@/lib/planejador";
 import { carregarRegras, carregarRestaurante, obterResumoOcupacao } from "@/lib/dados";
 import { hojeNoFuso, nomeMes, NOMES_DIA, formatarDataCurta, formatarHora, formatarMoeda, horaDoTime, horasDeFuncionamento, type Restaurante } from "@/lib/dominio";
@@ -20,6 +23,7 @@ import type { Regras } from "@/lib/campanha";
 import { contextoDaJanela, type ContextoJanela } from "@/lib/emissao";
 import { descreverErro } from "@/lib/erros";
 import { carregarPainel, type CampanhaPainel, type ParaIfood, type TelefoneResgatado, type TelefoneTeste } from "@/lib/painel";
+import type { SalaoQr } from "@/lib/casa";
 import { textoBeneficio, comprometidoNoPeriodo, diasEntre, DIAS_DO_TETO } from "@/lib/campanha";
 import { canibalizadoEmAlerta } from "@/lib/resultados";
 import { rotuloSegmento } from "@/lib/segmentos";
@@ -54,6 +58,7 @@ export default async function Dono({ searchParams }: { searchParams: Promise<Bus
   let restauranteInfo: Restaurante | null = null;
   let regrasInfo: Regras | null = null;
   let planejamentos: PlanejamentoView[] = [];
+  let resumoInicial: string | null = null;
 
   try {
     const restaurante = await carregarRestaurante();
@@ -68,13 +73,15 @@ export default async function Dono({ searchParams }: { searchParams: Promise<Bus
       pedida.fim > pedida.inicio &&
       pedida.fim <= fecha;
     const janela = valida ? pedida : { dia: 2, inicio: 18, fim: 23 };
-    const [r, regras, p, ctx, planos] = await Promise.all([
+    const [r, regras, p, ctx, planos, fatos] = await Promise.all([
       obterResumoOcupacao(undefined, restaurante),
       carregarRegras(),
       carregarPainel(),
       contextoDaJanela(janela),
       listarPlanejamentos(10),
+      aba === "hoje" ? fatosDeHoje().catch(() => null) : Promise.resolve(null),
     ]);
+    resumoInicial = fatos ? resumoTemplate(fatos) : null;
     planejamentos = planos;
     resumo = r;
     restauranteInfo = restaurante;
@@ -145,6 +152,15 @@ export default async function Dono({ searchParams }: { searchParams: Promise<Bus
               ticketMedio={restauranteInfo!.ticket_medio}
             />
             <BlocoIfood m={painel.ifood} />
+            {resumoInicial && (
+              <section className="cartao-painel" aria-labelledby="t-resumo">
+                <div className="cabecalho-cartao">
+                  <h2 id="t-resumo">Resumo do dia para o WhatsApp</h2>
+                  <span className="legenda">números do banco; a IA só reescreve</span>
+                </div>
+                <ResumoDia inicial={resumoInicial} />
+              </section>
+            )}
             <section className="cartao-painel" aria-labelledby="t-plan">
               <Planejador inicial={planejamentos.find((x) => x.status === "proposta") ?? null} />
             </section>
@@ -157,6 +173,7 @@ export default async function Dono({ searchParams }: { searchParams: Promise<Bus
         {aba === "campanhas" && painel && (
           <>
             {painel.campanhas.length > 0 && <BlocoKits campanhas={painel.campanhas} />}
+            <BlocoQr qr={painel.qr} />
             <section className="cartao-painel" aria-labelledby="t-res">
               <h2 id="t-res">Resultado das campanhas</h2>
               <Resultados campanhas={painel.campanhas} />
@@ -421,6 +438,16 @@ function BlocoIfood({ m }: { m: ParaIfood }) {
             {m.telefonesNovos} de {m.foraDaBase} telefones novos · {m.comandas} comandas pelo celular
           </small>
         </div>
+        <div className="mini-kpi">
+          <span>
+            Seguiram pelo QR da mesa{" "}
+            <Info texto="Quem escaneou o display impresso na mesa e aceitou receber os convites da casa. Vira público das próximas campanhas. O QR mede alcance; o efeito das campanhas é medido contra o grupo de controle." />
+          </span>
+          <b>{pct(m.qrSeguiram, m.qrEscaneamentos)}</b>
+          <small>
+            {m.qrSeguiram} de {m.qrEscaneamentos} escaneamentos · {m.qrClientesNovos} novos na base
+          </small>
+        </div>
       </div>
     </section>
   );
@@ -666,6 +693,40 @@ function BlocoKits({ campanhas }: { campanhas: CampanhaPainel[] }) {
             kit: c.kit,
           }))}
         />
+      )}
+    </section>
+  );
+}
+
+/** QR das mesas: onde o material impresso está sendo lido e quem seguiu a casa. */
+function BlocoQr({ qr }: { qr: SalaoQr }) {
+  const max = Math.max(1, ...qr.porMesa.map((m) => m.escaneamentos));
+  return (
+    <section className="cartao-painel" aria-labelledby="t-qr-mesas">
+      <div className="cabecalho-cartao">
+        <h2 id="t-qr-mesas">QR das mesas</h2>
+        <span className="legenda">
+          últimos 30 dias · {qr.escaneamentos} escaneamentos · {qr.seguiram} seguiram a casa
+        </span>
+      </div>
+      {qr.porMesa.length === 0 ? (
+        <p className="legenda">Nenhum escaneamento ainda. Imprima o material do salão no kit de uma campanha.</p>
+      ) : (
+        <ul className="qr-mesas">
+          {qr.porMesa.map((m) => (
+            <li key={m.mesa}>
+              <span className="qr-mesa-num">Mesa {m.mesa}</span>
+              <span className="qr-mesa-barra" aria-hidden="true">
+                <i style={{ width: `${(m.escaneamentos / max) * 100}%` }} />
+                <i className="qr-mesa-seguiu" style={{ width: `${(m.seguiram / max) * 100}%` }} />
+              </span>
+              <span className="qr-mesa-valores">
+                <b>{m.escaneamentos}</b> {m.escaneamentos === 1 ? "escaneamento" : "escaneamentos"} ·{" "}
+                <b className={m.seguiram > 0 ? "verde" : undefined}>{m.seguiram}</b> seguiram
+              </span>
+            </li>
+          ))}
+        </ul>
       )}
     </section>
   );

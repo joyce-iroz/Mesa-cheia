@@ -288,3 +288,42 @@ function gerarLinhasClientes(hoje: string, r: Restaurante, telefones: string[]):
 
   return clientes;
 }
+
+/**
+ * Escaneamentos do QR das mesas nos últimos 21 dias, para o painel não abrir vazio. Determinístico.
+ * Mesas perto da janela e do caixa são mais lidas; cerca de 1 em 5 segue a casa (cliente do salão).
+ */
+export function gerarEscaneamentos(
+  hoje: string,
+  mesas: number,
+  clientesSalao: string[],
+  restauranteId = RESTAURANTE_DEMO.id,
+): { restaurante_id: string; mesa: number; criado_em: string; seguiu_em: string | null; cliente_id: string | null }[] {
+  const rnd = mulberry32(20261128);
+  const peso = Array.from({ length: mesas }, (_, i) => (i < 4 ? 3 : i < 10 ? 2 : 1));
+  const total = peso.reduce((a, b) => a + b, 0);
+  const sorteiaMesa = () => {
+    let x = rnd() * total;
+    for (let i = 0; i < mesas; i++) if ((x -= peso[i]) < 0) return i + 1;
+    return mesas;
+  };
+  const usados = new Set<string>();
+  const linhas = [];
+  for (let n = 0; n < 46; n++) {
+    const dia = somarDias(hoje, -1 - Math.floor(rnd() * 21));
+    const hora = rnd() < 0.7 ? 19 + Math.floor(rnd() * 3) : 12 + Math.floor(rnd() * 2);
+    const min = String(Math.floor(rnd() * 60)).padStart(2, "0");
+    const criado = `${dia}T${String(hora).padStart(2, "0")}:${min}:00-03:00`;
+    const candidato = clientesSalao[Math.floor(rnd() * clientesSalao.length)];
+    const segue = rnd() < 0.22 && candidato && !usados.has(candidato);
+    if (segue) usados.add(candidato);
+    linhas.push({
+      restaurante_id: restauranteId,
+      mesa: sorteiaMesa(),
+      criado_em: criado,
+      seguiu_em: segue ? `${dia}T${String(hora).padStart(2, "0")}:${min}:40-03:00` : null,
+      cliente_id: segue ? candidato : null,
+    });
+  }
+  return linhas;
+}

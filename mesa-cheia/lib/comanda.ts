@@ -3,7 +3,8 @@ import "server-only";
 // oferta, a vaga fica guardada ali (consultarCliente). Na conta, o garçom toca na mesa e o
 // desconto sai do mesmo aplicarBeneficio de sempre. Consulta direta ao banco, sem LLM.
 import { supabaseServidor } from "./supabase/server";
-import { RESTAURANTE_DEMO_ID, agoraNoFuso } from "./dominio";
+import { RESTAURANTE_DEMO_ID } from "./dominio";
+import { registrarVisitaDoDia } from "./casa";
 import { lerCampoNumero } from "./numero";
 import { mascararPorFinal } from "./telefone";
 import { textoBeneficio, type TipoBeneficio } from "./campanha";
@@ -269,18 +270,7 @@ export async function fecharComanda(
   if (!data) return resumoFechada((await carregar(linha.id, restauranteId))!, false);
 
   // Sem resgate, a visita do cliente conhecido entra aqui (o resgate já grava a dele).
-  if (linha.cliente_id && !resgatou) {
-    const agora = agoraNoFuso();
-    const { error: ev } = await db
-      .from("visitas")
-      .insert({ restaurante_id: restauranteId, cliente_id: linha.cliente_id, data: agora.data, hora: agora.hora });
-    if (ev) throw ev;
-    const { data: cl } = await db.from("clientes").select("visitas").eq("id", linha.cliente_id).single();
-    await db
-      .from("clientes")
-      .update({ visitas: Number((cl as { visitas: number } | null)?.visitas ?? 0) + 1, ultima_visita: agora.data })
-      .eq("id", linha.cliente_id);
-  }
+  if (linha.cliente_id && !resgatou) await registrarVisitaDoDia(linha.cliente_id, restauranteId);
   return resumoFechada(data as unknown as Linha, true);
 }
 

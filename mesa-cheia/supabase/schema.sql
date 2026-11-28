@@ -6,6 +6,7 @@
 drop function if exists resgatar_beneficio(uuid, numeric, numeric, boolean, date, smallint);
 drop function if exists resgatar_beneficio(uuid, numeric, numeric, boolean, date, smallint, smallint);
 drop function if exists reservar_beneficio(uuid, text, timestamptz, numeric);
+drop table if exists escaneamentos cascade;
 drop table if exists comandas cascade;
 drop table if exists leads cascade;
 drop table if exists controles cascade;
@@ -168,6 +169,8 @@ create table kits (
   mensagem_equipe  text not null,
   cartaz_titulo    text not null,
   cartaz_linha     text not null,
+  display_titulo   text,                      -- † display de mesa, ao lado do QR (null = kit antigo: usa o texto fixo)
+  display_linha    text,
   modelo           text,                      -- null = montado por template fixo
   criado_em        timestamptz not null default now(),
   entregue_em      timestamptz                -- † quando o dono copiou a mensagem para a equipe
@@ -234,6 +237,20 @@ create unique index comandas_mesa_aberta_idx on comandas (restaurante_id, mesa) 
 create unique index comandas_beneficio_aberta_idx on comandas (beneficio_id) where status = 'aberta' and beneficio_id is not null;
 create index comandas_periodo_idx on comandas (restaurante_id, aberta_em desc);
 
+-- QR da mesa (display impresso). O token é fixo por mesa (HMAC do servidor, lib/hash.ts), então o
+-- papel impresso sobrevive ao reset. Sem IP, user-agent nem cookie: só mesa e hora. Quem segue a casa
+-- pelo QR vira cliente (com aceite) e a linha guarda quando e quem.
+create table escaneamentos (
+  id              uuid primary key default gen_random_uuid(),
+  restaurante_id  uuid not null references restaurantes(id) on delete cascade,
+  mesa            smallint not null check (mesa between 1 and 999),
+  criado_em       timestamptz not null default now(),
+  seguiu_em       timestamptz,
+  cliente_id      uuid references clientes(id) on delete set null,
+  check ((seguiu_em is null) = (cliente_id is null))
+);
+create index escaneamentos_periodo_idx on escaneamentos (restaurante_id, criado_em desc);
+
 create table regras (
   restaurante_id      uuid primary key references restaurantes(id) on delete cascade,
   teto_mes            numeric(10,2) not null check (teto_mes >= 0),            -- R$ por mês
@@ -256,6 +273,7 @@ alter table kits enable row level security;
 alter table controles enable row level security;
 alter table leads enable row level security;
 alter table comandas enable row level security;
+alter table escaneamentos enable row level security;
 alter table planejamento_tentativas enable row level security;
 alter table regras       enable row level security;
 

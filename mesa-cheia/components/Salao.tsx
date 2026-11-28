@@ -367,6 +367,7 @@ function ComandaAberta({
       </div>
 
       {consulta.tipo === "ativo" && <Fala texto={falaChegada(consulta.reserva, consulta.beneficio)} />}
+      {consulta.tipo === "ativo" && <Cola linhas={consulta.cola} />}
       {consulta.tipo === "nenhum" && !foraDaBase && (
         <Fala texto={consulta.motivo === "sem_vaga" ? FALA_SEM_VAGA : FALA_SEM_BENEFICIO} />
       )}
@@ -560,15 +561,39 @@ function CartaoConta({
       </div>
 
       {ativo && !semOferta && ativo.script && <Fala texto={ativo.script} />}
+      {ativo && !semOferta && <Cola linhas={ativo.cola} />}
 
       <div className="espaco" />
       <button className="botao-grande primario" onClick={fechar} disabled={!podeFechar}>
         {enviando ? "Fechando…" : ativo && !semOferta ? "Aplicar e fechar a conta" : "Fechar a conta"}
       </button>
+      {ativo && !semOferta && (
+        <button type="button" className="link salao-sem-desconto" onClick={() => setSemOferta(true)} disabled={enviando}>
+          Fechar sem o desconto (o cliente preferiu outra promoção)
+        </button>
+      )}
       <button className="botao-grande" onClick={aoVoltar} disabled={enviando}>
         Voltar
       </button>
     </>
+  );
+}
+
+/** Dúvidas que o cliente faz na mesa, com a resposta da regra. Fechada até o garçom precisar. */
+function Cola({ linhas }: { linhas: { pergunta: string; resposta: string }[] }) {
+  if (!linhas?.length) return null;
+  return (
+    <details className="cola">
+      <summary>Dúvidas do cliente · {linhas.length} respostas prontas</summary>
+      <dl>
+        {linhas.map((l) => (
+          <div key={l.pergunta}>
+            <dt>{l.pergunta}</dt>
+            <dd>{l.resposta}</dd>
+          </div>
+        ))}
+      </dl>
+    </details>
   );
 }
 
