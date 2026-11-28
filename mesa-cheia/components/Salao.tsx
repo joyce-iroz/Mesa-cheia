@@ -189,6 +189,14 @@ export function Salao() {
 
   const ativoNaConta = estado.fase === "conta" && estado.d.consulta.tipo === "ativo";
 
+  // Na lista de comandas, atualiza a cada 5 s: quem faz check-in pelo QR da mesa aparece sozinho.
+  const naLista = aba === "comandas" && estado.fase === "lista";
+  useEffect(() => {
+    if (!naLista) return;
+    const t = setInterval(recarregar, 5000);
+    return () => clearInterval(t);
+  }, [naLista, recarregar]);
+
   return (
     <div className={`salao ${ativoNaConta ? "com-beneficio" : ""}`}>
       <div className="salao-modo" role="group" aria-label="O que fazer">
@@ -435,7 +443,10 @@ function ListaComandas({
               {c.mesa}
             </span>
             <span className="comanda-info">
-              <b>{c.nome ?? "Telefone novo"}</b>
+              <b>
+                {c.nome ?? "Telefone novo"}
+                {c.origem === "qr" && <span className="comanda-qr">check-in pelo app</span>}
+              </b>
               <span className="mono">{c.telefone}</span>
               <small>aberta às {soHora.format(new Date(c.abertaEm))}</small>
             </span>

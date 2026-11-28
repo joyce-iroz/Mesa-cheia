@@ -25,6 +25,7 @@ export type ComandaView = {
   abertaEm: string;
   telefoneNovo: boolean;
   consentimento: boolean;
+  origem: "salao" | "qr"; // garçom digitou ou o cliente fez check-in pelo QR da mesa
 };
 
 export type ComandaFechada = {
@@ -37,7 +38,7 @@ export type ComandaFechada = {
 };
 
 const COLUNAS =
-  "id, mesa, cliente_id, beneficio_id, telefone_final, telefone_novo, consentimento, status, aberta_em, valor_conta, desconto, pessoas, " +
+  "id, mesa, cliente_id, beneficio_id, telefone_final, telefone_novo, consentimento, origem, status, aberta_em, valor_conta, desconto, pessoas, " +
   "clientes(nome), beneficios(campanhas(tipo, valor, limite_por_conta))";
 
 type Linha = {
@@ -48,6 +49,7 @@ type Linha = {
   telefone_final: string;
   telefone_novo: boolean;
   consentimento: boolean;
+  origem: "salao" | "qr";
   status: "aberta" | "fechada";
   aberta_em: string;
   valor_conta: string | number | null;
@@ -68,6 +70,7 @@ function ver(l: Linha): ComandaView {
     abertaEm: l.aberta_em,
     telefoneNovo: l.telefone_novo,
     consentimento: l.consentimento,
+    origem: l.origem ?? "salao",
   };
 }
 
@@ -110,7 +113,12 @@ export type RespostaAbertura = {
  * Abre a comanda da mesa para um telefone. Se o cliente tem oferta, a consulta guarda a vaga
  * agora: ele não perde o desconto se as vagas acabarem enquanto come.
  */
-export async function abrirComanda(telefone: unknown, mesaEntrada: unknown, restauranteId = RESTAURANTE_DEMO_ID): Promise<RespostaAbertura> {
+export async function abrirComanda(
+  telefone: unknown,
+  mesaEntrada: unknown,
+  origem: "salao" | "qr" = "salao",
+  restauranteId = RESTAURANTE_DEMO_ID,
+): Promise<RespostaAbertura> {
   const mesa = lerMesa(mesaEntrada);
   const { digitos, cliente } = await clientePorTelefone(String(telefone ?? ""), restauranteId);
   const db = supabaseServidor();
@@ -135,7 +143,12 @@ export async function abrirComanda(telefone: unknown, mesaEntrada: unknown, rest
     .eq("status", "aberta")
     .maybeSingle();
   if (e1) throw e1;
-  if (ocupada) throw new EntradaInvalidaError(`A mesa ${mesa} já tem comanda aberta. Feche a dela ou escolha outra mesa.`);
+  if (ocupada)
+    throw new EntradaInvalidaError(
+      origem === "qr"
+        ? `A mesa ${mesa} já tem uma comanda aberta. Chame o garçom: ele abre a sua pelo celular.`
+        : `A mesa ${mesa} já tem comanda aberta. Feche a dela ou escolha outra mesa.`,
+    );
 
   const consulta: RespostaConsulta = cliente ? await consultarCliente(cliente, restauranteId) : { tipo: "nenhum" };
   const { data, error } = await db
@@ -148,6 +161,7 @@ export async function abrirComanda(telefone: unknown, mesaEntrada: unknown, rest
       telefone_final: digitos.slice(-4),
       // Cliente que já está na base aceitou as ofertas antes (é de lá que elas vêm).
       consentimento: !!cliente,
+      origem,
     })
     .select(COLUNAS)
     .single();

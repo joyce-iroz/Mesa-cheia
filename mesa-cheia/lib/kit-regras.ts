@@ -15,8 +15,8 @@ export type TextosKit = {
   mensagem_equipe: string;
   cartaz_titulo: string;
   cartaz_linha: string;
-  // Display de mesa: impresso ao lado do QR da mesa, lido por todos os que sentam. Chama para
-  // escanear e seguir a casa no iFood Comer Fora; nunca promete desconto.
+  // Display de mesa: impresso ao lado do QR da mesa, lido por todos os que sentam. Convida a fazer
+  // check-in na mesa pelo iFood (a comanda abre com as ofertas do cliente); nunca promete desconto.
   display_titulo: string;
   display_linha: string;
 };
@@ -25,8 +25,8 @@ export const CAMPOS_KIT = ["script_garcom", "mensagem_equipe", "cartaz_titulo", 
 
 /** Texto fixo do display de mesa. Serve de modelo para a IA e de reserva quando ela falha. */
 export const DISPLAY_FIXO = {
-  display_titulo: "Gostou? Siga a casa",
-  display_linha: "Escaneie o código e receba no iFood Comer Fora os convites desta casa para os horários mais tranquilos.",
+  display_titulo: "Faça check-in pelo iFood",
+  display_linha: "Escaneie o código e faça check-in nesta mesa pelo iFood Comer Fora: suas ofertas desta casa entram na conta sem mostrar nada ao garçom.",
 };
 
 export type EntradaKit = {
@@ -216,10 +216,11 @@ export function conferirEspecifico(
   for (const campo of ["display_titulo", "display_linha"] as const) {
     if (/\d\s*%|R\$/.test(kit[campo])) erros.push(`${campo} é lido por todos: não cite valor`);
     if (/desconto|cupom|grátis|gratis/.test(baixo(kit[campo])))
-      erros.push(`${campo} é lido por todos: não fale em desconto, cupom ou grátis; convide para seguir a casa`);
+      erros.push(`${campo} é lido por todos: não fale em desconto, cupom ou grátis; convide para o check-in na mesa`);
   }
   if (!/escane|aponte|câmera|camera|qr|código/.test(display)) erros.push(`o display de mesa precisa pedir para escanear o código`);
-  if (!display.includes("ifood")) erros.push(`o display de mesa precisa dizer que é pelo iFood (ex.: "no iFood Comer Fora")`);
+  if (!display.includes("ifood")) erros.push(`o display de mesa precisa dizer que é pelo iFood (ex.: "pelo iFood Comer Fora")`);
+  if (!/check-?in/.test(display)) erros.push(`o display de mesa convida a fazer check-in na mesa`);
 
   // Mensagem da equipe: os dois momentos, a tela decide quem tem desconto.
   const equipe = baixo(kit.mensagem_equipe);
@@ -305,7 +306,7 @@ export function kitTemplate(e: EntradaKit): TextosKit {
     mensagem_equipe:
       `Pessoal, campanha ${e.janela}: ${b} só para quem recebeu a oferta (${e.publico.quem}). ` +
       `Começa ${e.dia} às ${e.hora_inicio}. As vagas são limitadas e quem confirmou pela mensagem já tem a mesa garantida. ` +
-      `Na chegada: abram a comanda da mesa pelo celular do cliente, em "Abrir comanda", e leiam a frase que aparece. ` +
+      `Na chegada: abram a comanda da mesa pelo celular do cliente, em "Abrir comanda", e leiam a frase que aparece; quem fez check-in pelo QR da mesa já aparece em "Comandas". ` +
       `Na conta: em "Comandas", toquem na mesa, leiam a frase da tela e toquem em "Aplicar e fechar a conta". ` +
       `Só tem desconto quem aparece na tela; para quem não aparece, a tela também mostra o que dizer.`,
     cartaz_titulo: t.titulo,

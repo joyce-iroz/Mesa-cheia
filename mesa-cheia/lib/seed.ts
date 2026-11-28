@@ -290,15 +290,17 @@ function gerarLinhasClientes(hoje: string, r: Restaurante, telefones: string[]):
 }
 
 /**
- * Escaneamentos do QR das mesas nos últimos 21 dias, para o painel não abrir vazio. Determinístico.
- * Mesas perto da janela e do caixa são mais lidas; cerca de 1 em 5 segue a casa (cliente do salão).
+ * QR das mesas nos últimos 21 dias, para o painel não abrir vazio. Determinístico. Mesas perto da
+ * janela e do caixa são mais lidas; cerca de 1 em 3 vira check-in, com a comanda já fechada
+ * (origem "qr", cliente do salão, sem oferta: o histórico não mexe em campanha nem em teto).
  */
 export function gerarEscaneamentos(
   hoje: string,
   mesas: number,
-  clientesSalao: string[],
+  clientesSalao: { id: string; telefone_final: string }[],
+  novoId: () => string,
   restauranteId = RESTAURANTE_DEMO.id,
-): { restaurante_id: string; mesa: number; criado_em: string; seguiu_em: string | null; cliente_id: string | null }[] {
+) {
   const rnd = mulberry32(20261128);
   const peso = Array.from({ length: mesas }, (_, i) => (i < 4 ? 3 : i < 10 ? 2 : 1));
   const total = peso.reduce((a, b) => a + b, 0);
@@ -307,23 +309,45 @@ export function gerarEscaneamentos(
     for (let i = 0; i < mesas; i++) if ((x -= peso[i]) < 0) return i + 1;
     return mesas;
   };
-  const usados = new Set<string>();
-  const linhas = [];
+  const hh = (h: number, m: number) => `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}:00`;
+  const comandas: Record<string, unknown>[] = [];
+  const escaneamentos: Record<string, unknown>[] = [];
   for (let n = 0; n < 46; n++) {
     const dia = somarDias(hoje, -1 - Math.floor(rnd() * 21));
     const hora = rnd() < 0.7 ? 19 + Math.floor(rnd() * 3) : 12 + Math.floor(rnd() * 2);
-    const min = String(Math.floor(rnd() * 60)).padStart(2, "0");
-    const criado = `${dia}T${String(hora).padStart(2, "0")}:${min}:00-03:00`;
-    const candidato = clientesSalao[Math.floor(rnd() * clientesSalao.length)];
-    const segue = rnd() < 0.22 && candidato && !usados.has(candidato);
-    if (segue) usados.add(candidato);
-    linhas.push({
+    const min = Math.floor(rnd() * 50);
+    const mesa = sorteiaMesa();
+    const cliente = clientesSalao[Math.floor(rnd() * clientesSalao.length)];
+    const faz = rnd() < 0.35 && !!cliente;
+    let comandaId: string | null = null;
+    if (faz) {
+      comandaId = novoId();
+      const pessoas = 2 + Math.floor(rnd() * 3);
+      comandas.push({
+        id: comandaId,
+        restaurante_id: restauranteId,
+        mesa,
+        cliente_id: cliente.id,
+        beneficio_id: null,
+        telefone_final: cliente.telefone_final,
+        telefone_novo: false,
+        consentimento: true,
+        origem: "qr",
+        status: "fechada",
+        aberta_em: `${dia}T${hh(hora, min + 1)}-03:00`,
+        fechada_em: `${dia}T${hh(hora + 1, min + 5)}-03:00`,
+        valor_conta: Math.round(pessoas * (60 + rnd() * 40) * 100) / 100,
+        desconto: 0,
+        pessoas,
+      });
+    }
+    escaneamentos.push({
       restaurante_id: restauranteId,
-      mesa: sorteiaMesa(),
-      criado_em: criado,
-      seguiu_em: segue ? `${dia}T${String(hora).padStart(2, "0")}:${min}:40-03:00` : null,
-      cliente_id: segue ? candidato : null,
+      mesa,
+      criado_em: `${dia}T${hh(hora, min)}-03:00`,
+      checkin_em: faz ? `${dia}T${hh(hora, min + 1)}-03:00` : null,
+      comanda_id: comandaId,
     });
   }
-  return linhas;
+  return { comandas, escaneamentos };
 }

@@ -33,7 +33,7 @@ O texto tem de ser desta campanha, não de uma qualquer:
   deste cliente: não pede telefone e diz que o desconto é dele ("sua conta tem", "você recebeu").
 - O aviso na entrada é lido por todos: não fala em desconto nem cita valor; fala só com quem recebeu a mensagem e pede para avisar na chegada.
 - A mensagem da equipe diz que só tem desconto quem aparece na tela.
-- display_titulo e display_linha são o DISPLAY DE MESA, impresso ao lado de um QR code em cada mesa e lido por todos os que sentam, inclusive quem não recebeu oferta. Ele convida a escanear o código e seguir a casa no iFood Comer Fora, para receber convites para voltar. Nunca fala em desconto, cupom, grátis nem cita valor.
+- display_titulo e display_linha são o DISPLAY DE MESA, impresso ao lado de um QR code em cada mesa e lido por todos os que sentam, inclusive quem não recebeu oferta. Ele convida a escanear o código e fazer check-in na mesa pelo iFood Comer Fora: a comanda abre com as ofertas que o cliente já tem, sem mostrar nada ao garçom. Nunca fala em desconto, cupom, grátis nem cita valor.
 
 Responda só com um objeto JSON, sem texto fora dele, com exatamente estas chaves:
 - script_garcom: o que o atendente fala NA HORA DA CONTA, depois que a tela mostrou que ESTE cliente tem o benefício. O telefone JÁ FOI digitado: o script nunca fala em telefone. Não é boas-vindas (isso é na chegada). Termina perguntando se pode aplicar ("Posso aplicar?"). Palavras proibidas no script: telefone, digite, registrar, cadastro, senhor, senhora, bem-vindo, automaticamente, todos. Use "exemplo_de_script" como modelo de tom e tamanho e escreva uma variação sua. No máximo 45 palavras, tom falado, sem jargão de marketing.
@@ -41,7 +41,7 @@ Responda só com um objeto JSON, sem texto fora dele, com exatamente estas chave
 - cartaz_titulo: título do aviso na entrada, no máximo 6 palavras, sem a palavra desconto.
 - cartaz_linha: uma linha do aviso na entrada: quem recebeu a mensagem avisa na chegada. Sem a palavra desconto.
 - display_titulo: título do display de mesa, no máximo 6 palavras, sem desconto nem valor.
-- display_linha: uma linha do display de mesa: pede para escanear o código e diz que é pelo iFood Comer Fora. Use "exemplo_de_display" como modelo de tom.
+- display_linha: uma linha do display de mesa: pede para escanear o código e fazer check-in, e diz que é pelo iFood Comer Fora. Use "exemplo_de_display" como modelo de tom.
 Se a entrada tiver "erros_da_tentativa_anterior", corrija exatamente esses pontos.`;
 
 const TENTATIVAS_KIT = 2; // uma tentativa e mais uma

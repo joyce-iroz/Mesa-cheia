@@ -67,8 +67,8 @@ export type ParaIfood = {
   telefonesNovos: number;      // telefones fora da base que aceitaram entrar
   foraDaBase: number;          // telefones fora da base, aceitando ou não
   qrEscaneamentos: number;     // QR das mesas escaneados
-  qrSeguiram: number;          // delas, quantas pessoas seguiram a casa
-  qrClientesNovos: number;     // seguiram e não estavam na base
+  qrCheckins: number;          // delas, quantas viraram check-in (comanda aberta pelo QR)
+  qrComOferta: number;         // check-ins que abriram a comanda com oferta garantida
 };
 
 export async function carregarPainel(id = RESTAURANTE_DEMO_ID): Promise<{
@@ -222,8 +222,8 @@ export async function carregarPainel(id = RESTAURANTE_DEMO_ID): Promise<{
     telefonesNovos: salao.telefonesNovos,
     foraDaBase: salao.foraDaBase,
     qrEscaneamentos: qr.escaneamentos,
-    qrSeguiram: qr.seguiram,
-    qrClientesNovos: qr.clientesNovos,
+    qrCheckins: qr.checkins,
+    qrComOferta: qr.comOferta,
   };
 
   const receitaNova30d =

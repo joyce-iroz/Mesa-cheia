@@ -1,7 +1,7 @@
 import Link from "next/link";
 
 /** Troque a cada entrega: mostra na aba Demo qual versão está no ar. */
-const VERSAO = "28/11 · kit de salão (QR por mesa, cola), resumo do dia, HMAC";
+const VERSAO = "28/11 · check-in pelo QR da mesa";
 import { Fragment } from "react";
 import { BotaoResetar } from "@/components/BotaoResetar";
 import { Marca } from "@/components/Marca";
@@ -13,6 +13,7 @@ import { Planejador } from "@/components/Planejador";
 import { Tentativas } from "@/components/Tentativas";
 import { Info } from "@/components/Info";
 import { QrOferta } from "@/components/QrOferta";
+import { QrMesa } from "@/components/QrMesa";
 import { ResumoDia } from "@/components/ResumoDia";
 import { fatosDeHoje } from "@/lib/resumo";
 import { resumoTemplate } from "@/lib/resumo-regras";
@@ -224,6 +225,7 @@ export default async function Dono({ searchParams }: { searchParams: Promise<Bus
                 <p className="aviso">Aprove uma campanha na aba Hoje para aparecer o QR da oferta.</p>
               );
             })()}
+            <QrMesa mesa={7} />
             {painel && <TelefonesTeste telefones={painel.telefonesTeste} jaResgataram={painel.jaResgataram} />}
             {planejamentos.length > 0 && <RegistroPlanejador planos={planejamentos} />}
             <p className="legenda versao">
@@ -435,17 +437,17 @@ function BlocoIfood({ m }: { m: ParaIfood }) {
           </span>
           <b>{pct(m.telefonesNovos, m.foraDaBase)}</b>
           <small>
-            {m.telefonesNovos} de {m.foraDaBase} telefones novos · {m.comandas} comandas pelo celular
+            {m.telefonesNovos} de {m.foraDaBase} telefones novos · {m.comandas} comandas
           </small>
         </div>
         <div className="mini-kpi">
           <span>
-            Seguiram pelo QR da mesa{" "}
-            <Info texto="Quem escaneou o display impresso na mesa e aceitou receber os convites da casa. Vira público das próximas campanhas. O QR mede alcance; o efeito das campanhas é medido contra o grupo de controle." />
+            Check-in pelo QR da mesa{" "}
+            <Info texto="Quem escaneou o display impresso na mesa e fez check-in: a comanda abriu sem o garçom digitar nada, com a oferta garantida quando havia. O QR mede alcance; o efeito das campanhas é medido contra o grupo de controle." />
           </span>
-          <b>{pct(m.qrSeguiram, m.qrEscaneamentos)}</b>
+          <b>{pct(m.qrCheckins, m.qrEscaneamentos)}</b>
           <small>
-            {m.qrSeguiram} de {m.qrEscaneamentos} escaneamentos · {m.qrClientesNovos} novos na base
+            {m.qrCheckins} de {m.qrEscaneamentos} escaneamentos · {m.qrComOferta} com oferta garantida
           </small>
         </div>
       </div>
@@ -698,7 +700,7 @@ function BlocoKits({ campanhas }: { campanhas: CampanhaPainel[] }) {
   );
 }
 
-/** QR das mesas: onde o material impresso está sendo lido e quem seguiu a casa. */
+/** QR das mesas: onde o material impresso está sendo lido e quantos viraram check-in. */
 function BlocoQr({ qr }: { qr: SalaoQr }) {
   const max = Math.max(1, ...qr.porMesa.map((m) => m.escaneamentos));
   return (
@@ -706,7 +708,7 @@ function BlocoQr({ qr }: { qr: SalaoQr }) {
       <div className="cabecalho-cartao">
         <h2 id="t-qr-mesas">QR das mesas</h2>
         <span className="legenda">
-          últimos 30 dias · {qr.escaneamentos} escaneamentos · {qr.seguiram} seguiram a casa
+          últimos 30 dias · {qr.escaneamentos} escaneamentos · {qr.checkins} check-ins
         </span>
       </div>
       {qr.porMesa.length === 0 ? (
@@ -718,11 +720,11 @@ function BlocoQr({ qr }: { qr: SalaoQr }) {
               <span className="qr-mesa-num">Mesa {m.mesa}</span>
               <span className="qr-mesa-barra" aria-hidden="true">
                 <i style={{ width: `${(m.escaneamentos / max) * 100}%` }} />
-                <i className="qr-mesa-seguiu" style={{ width: `${(m.seguiram / max) * 100}%` }} />
+                <i className="qr-mesa-seguiu" style={{ width: `${(m.checkins / max) * 100}%` }} />
               </span>
               <span className="qr-mesa-valores">
                 <b>{m.escaneamentos}</b> {m.escaneamentos === 1 ? "escaneamento" : "escaneamentos"} ·{" "}
-                <b className={m.seguiram > 0 ? "verde" : undefined}>{m.seguiram}</b> seguiram
+                <b className={m.checkins > 0 ? "verde" : undefined}>{m.checkins}</b> check-ins
               </span>
             </li>
           ))}

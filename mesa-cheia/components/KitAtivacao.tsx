@@ -179,7 +179,7 @@ export function KitAtivacao({ itens }: { itens: ItemKit[] }) {
                   ["cartaz_titulo", "Título do aviso na entrada", "Até 6 palavras, sem falar em desconto. Todo mundo lê.", 1],
                   ["cartaz_linha", "Linha do aviso na entrada", "Quem recebeu a mensagem avisa na chegada.", 2],
                   ["display_titulo", "Título do display da mesa", "Até 6 palavras. Vai ao lado do QR de cada mesa: sem desconto nem valor.", 1],
-                  ["display_linha", "Linha do display da mesa", "Pede para escanear o código e seguir a casa no iFood Comer Fora.", 2],
+                  ["display_linha", "Linha do display da mesa", "Pede para escanear o código e fazer check-in pelo iFood Comer Fora.", 2],
                 ] as const
               ).map(([campo, rotulo, ajuda, linhas]) => (
                 <label key={campo} className="campo">
@@ -248,7 +248,7 @@ export function KitAtivacao({ itens }: { itens: ItemKit[] }) {
                   <strong>{kit.display_titulo}</strong>
                   <span>{kit.display_linha}</span>
                 </div>
-                <p className="legenda">Impresso em cada mesa, ao lado de um QR próprio da mesa. Quem escaneia pode seguir a casa.</p>
+                <p className="legenda">Impresso em cada mesa, ao lado de um QR próprio da mesa. Quem escaneia faz check-in e a comanda abre sozinha, com a oferta dele.</p>
               </>
             )}
             <div className="kit-acoes">

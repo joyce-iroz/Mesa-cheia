@@ -1,12 +1,15 @@
 import "server-only";
-// QR da mesa: o display impresso leva à página da casa no iFood Comer Fora. Quem escaneia pode
-// seguir a casa (com aceite) e vira cliente, alvo dos próximos convites para os horários vazios.
-// O QR não dá desconto na hora: quem escaneia já está sentado, e desconto aqui só canibalizaria.
+// QR da mesa: check-in pelo iFood. O display impresso leva à tela de check-in da mesa (no produto,
+// dentro do app do iFood, com o cliente logado). O check-in abre a comanda da mesa com a oferta
+// garantida, sem o garçom digitar nada. O QR não cria desconto: só leva a oferta que o cliente já tem.
 import { supabaseServidor } from "./supabase/server";
-import { RESTAURANTE_DEMO_ID, agoraNoFuso } from "./dominio";
-import { hashTelefone, tokenDaMesa } from "./hash";
-import { normalizarTelefone } from "./telefone";
+import { RESTAURANTE_DEMO_ID, agoraNoFuso, hojeNoFuso } from "./dominio";
+import { tokenDaMesa } from "./hash";
+import { mascararTelefone } from "./telefone";
 import { EntradaInvalidaError } from "./resgate";
+import { abrirComanda, type RespostaAbertura } from "./comanda";
+import { gerarClientesCompletos } from "./seed";
+import { textoBeneficio, type TipoBeneficio } from "./campanha";
 
 const MAX_MESAS = 999;
 
@@ -29,7 +32,7 @@ export function ehVisitaDeVerdade(h: Headers): boolean {
   return !finalidade.includes("prefetch") && !finalidade.includes("preview");
 }
 
-/** Grava o escaneamento (só mesa e hora). Devolve o id, que a página usa se a pessoa seguir a casa. */
+/** Grava o escaneamento (só mesa e hora). Devolve o id, que a página de check-in usa para marcar qual escaneamento virou comanda. */
 export async function registrarEscaneamento(mesa: number, restauranteId = RESTAURANTE_DEMO_ID): Promise<string> {
   const { data, error } = await supabaseServidor()
     .from("escaneamentos")
@@ -57,103 +60,112 @@ export async function registrarVisitaDoDia(clienteId: string, restauranteId = RE
   if (e2) throw e2;
 }
 
-export type ResultadoSeguir = { ok: true; jaSeguia: boolean };
-
 /**
- * A pessoa na mesa quer receber os convites da casa. Só com aceite explícito. Telefone vira
- * hash (nunca em claro); se já era cliente, nada muda além de marcar o escaneamento.
- * A visita de hoje entra: ela está sentada aqui agora.
+ * Check-in pelo QR da mesa: no produto, o app do iFood já sabe quem é o cliente (está logado);
+ * na demo, o telefone faz o papel da conta. Abre a comanda da mesa do QR pela mesma abrirComanda
+ * do salão: oferta, vaga e teto passam pelas regras de sempre. O garçom não digita nada.
  */
-export async function seguirCasa(
+export async function fazerCheckin(
   token: string,
   escaneamentoId: unknown,
   telefone: unknown,
-  aceite: unknown,
   restauranteId = RESTAURANTE_DEMO_ID,
-): Promise<ResultadoSeguir> {
+): Promise<RespostaAbertura> {
   const mesa = mesaDoToken(token, restauranteId);
   if (mesa === null) throw new EntradaInvalidaError("Este código não é de uma mesa desta casa.");
-  if (aceite !== true) throw new EntradaInvalidaError("Marque que aceita receber os convites desta casa.");
-  const digitos = normalizarTelefone(String(telefone ?? ""));
-  if (!/^55\d{11}$/.test(digitos)) throw new EntradaInvalidaError("Digite DDD e número, 11 dígitos.");
+  const r = await abrirComanda(telefone, mesa, "qr", restauranteId);
 
-  const db = supabaseServidor();
-  const hash = hashTelefone(digitos);
-  const { data: existente, error } = await db
-    .from("clientes")
-    .select("id")
-    .eq("restaurante_id", restauranteId)
-    .eq("telefone_hash", hash)
-    .maybeSingle();
-  if (error) throw error;
-
-  let clienteId = (existente as { id: string } | null)?.id ?? null;
-  if (!clienteId) {
-    const { data: novo, error: e1 } = await db
-      .from("clientes")
-      .insert({
-        restaurante_id: restauranteId,
-        telefone_hash: hash,
-        telefone_final: digitos.slice(-4),
-        nome: `Cliente da mesa ${mesa} (QR)`,
-        origem: "salao",
-        visitas: 0,
-        ultima_visita: null,
-        pedidos_delivery: 0,
-        pedidos_cozinha_regiao: 0,
-      })
-      .select("id")
-      .single();
-    if (e1) {
-      // Dois toques ao mesmo tempo: o segundo encontra o cliente que o primeiro criou.
-      if (e1.code !== "23505") throw e1;
-      const { data: outro } = await db.from("clientes").select("id").eq("restaurante_id", restauranteId).eq("telefone_hash", hash).single();
-      clienteId = (outro as { id: string }).id;
-    } else clienteId = (novo as { id: string }).id;
-  }
-  await registrarVisitaDoDia(clienteId, restauranteId);
-
-  // Marca o escaneamento que trouxe a pessoa, se ele for desta mesa e ainda não tiver dono.
+  // Marca o escaneamento que trouxe a pessoa, se ele for desta mesa e ainda não tiver check-in.
   if (typeof escaneamentoId === "string" && /^[0-9a-f-]{36}$/i.test(escaneamentoId)) {
-    const { error: e3 } = await db
+    const { error } = await supabaseServidor()
       .from("escaneamentos")
-      .update({ seguiu_em: new Date().toISOString(), cliente_id: clienteId })
+      .update({ checkin_em: new Date().toISOString(), comanda_id: r.comanda.id })
       .eq("id", escaneamentoId)
       .eq("restaurante_id", restauranteId)
       .eq("mesa", mesa)
-      .is("seguiu_em", null);
-    if (e3) throw e3;
+      .is("checkin_em", null);
+    if (error) throw error;
   }
-  return { ok: true, jaSeguia: !!existente };
+  return r;
+}
+
+export type ContaDeTeste = { nome: string; telefone: string; mascarado: string; oferta: string | null };
+
+/**
+ * Demo: quem escaneia não tem conta do iFood logada aqui. A página oferece clientes de teste
+ * (telefones regenerados do seed, nunca gravados em claro), de preferência com oferta ativa
+ * e sem comanda aberta, para a banca não digitar dado pessoal nenhum.
+ */
+export async function contasDeTeste(limite = 4, restauranteId = RESTAURANTE_DEMO_ID): Promise<ContaDeTeste[]> {
+  const db = supabaseServidor();
+  const agora = new Date().toISOString();
+  const [{ data: bs, error }, { data: abertas, error: e2 }] = await Promise.all([
+    db
+      .from("beneficios")
+      .select("cliente_id, criado_em, clientes!inner(nome, telefone_hash, restaurante_id), campanhas!inner(tipo, valor, limite_por_conta, status)")
+      .eq("status", "emitido")
+      .eq("clientes.restaurante_id", restauranteId)
+      .eq("campanhas.status", "ativa")
+      .gt("valido_ate", agora)
+      .order("criado_em", { ascending: false })
+      .limit(200),
+    db.from("comandas").select("cliente_id").eq("restaurante_id", restauranteId).eq("status", "aberta"),
+  ]);
+  if (error) throw error;
+  if (e2) throw e2;
+  const ocupados = new Set((abertas ?? []).map((c) => (c as { cliente_id: string | null }).cliente_id));
+  const telefonePorHash = new Map(gerarClientesCompletos(hojeNoFuso()).map((g) => [g.linha.telefone_hash, g.telefone]));
+  const vistos = new Set<string>();
+  const contas: ContaDeTeste[] = [];
+  for (const b of (bs ?? []) as unknown as {
+    cliente_id: string;
+    clientes: { nome: string; telefone_hash: string };
+    campanhas: { tipo: TipoBeneficio; valor: string | number; limite_por_conta: string | number | null };
+  }[]) {
+    if (vistos.has(b.cliente_id) || ocupados.has(b.cliente_id)) continue;
+    const tel = telefonePorHash.get(b.clientes.telefone_hash);
+    if (!tel) continue; // cliente da região: anônimo para o restaurante, sem telefone de teste
+    vistos.add(b.cliente_id);
+    const d = tel.replace(/\D/g, "").slice(-11);
+    const c = b.campanhas;
+    contas.push({
+      nome: b.clientes.nome.split(/\s+/)[0],
+      telefone: d,
+      mascarado: mascararTelefone(d),
+      oferta: textoBeneficio(c.tipo, Number(c.valor), c.limite_por_conta === null ? null : Number(c.limite_por_conta)),
+    });
+    if (contas.length === limite) break;
+  }
+  return contas;
 }
 
 export type SalaoQr = {
-  porMesa: { mesa: number; escaneamentos: number; seguiram: number }[];
+  porMesa: { mesa: number; escaneamentos: number; checkins: number }[];
   escaneamentos: number;
-  seguiram: number;
-  clientesNovos: number; // seguiram e não estavam na base antes
+  checkins: number;
+  comOferta: number; // check-ins que abriram a comanda com oferta garantida
 };
 
-/** Escaneamentos e quem seguiu a casa, por mesa, desde a data. */
+/** Escaneamentos e check-ins, por mesa, desde a data. */
 export async function resumoQr(desdeIso: string, restauranteId = RESTAURANTE_DEMO_ID): Promise<SalaoQr> {
   const { data, error } = await supabaseServidor()
     .from("escaneamentos")
-    .select("mesa, seguiu_em, clientes(nome)")
+    .select("mesa, checkin_em, comandas(beneficio_id)")
     .eq("restaurante_id", restauranteId)
     .gte("criado_em", desdeIso);
   if (error) throw error;
-  const linhas = (data ?? []) as unknown as { mesa: number; seguiu_em: string | null; clientes: { nome: string } | null }[];
-  const mapa = new Map<number, { mesa: number; escaneamentos: number; seguiram: number }>();
+  const linhas = (data ?? []) as unknown as { mesa: number; checkin_em: string | null; comandas: { beneficio_id: string | null } | null }[];
+  const mapa = new Map<number, { mesa: number; escaneamentos: number; checkins: number }>();
   for (const l of linhas) {
-    const m = mapa.get(l.mesa) ?? { mesa: l.mesa, escaneamentos: 0, seguiram: 0 };
+    const m = mapa.get(l.mesa) ?? { mesa: l.mesa, escaneamentos: 0, checkins: 0 };
     m.escaneamentos++;
-    if (l.seguiu_em) m.seguiram++;
+    if (l.checkin_em) m.checkins++;
     mapa.set(l.mesa, m);
   }
   return {
     porMesa: [...mapa.values()].sort((a, b) => b.escaneamentos - a.escaneamentos || a.mesa - b.mesa),
     escaneamentos: linhas.length,
-    seguiram: linhas.filter((l) => l.seguiu_em).length,
-    clientesNovos: linhas.filter((l) => l.seguiu_em && l.clientes?.nome.endsWith("(QR)")).length,
+    checkins: linhas.filter((l) => l.checkin_em).length,
+    comOferta: linhas.filter((l) => l.checkin_em && l.comandas?.beneficio_id).length,
   };
 }

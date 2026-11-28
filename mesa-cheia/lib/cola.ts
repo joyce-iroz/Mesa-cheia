@@ -45,6 +45,10 @@ export function colaDeRegras(c: {
       resposta: `Com a comanda aberta com a oferta, a mesa está garantida. Feche a conta até ${c.horaFim} para o desconto entrar.`,
     },
     {
+      pergunta: "Fiz check-in pelo QR da mesa. E agora?",
+      resposta: "A mesa já aparece em \"Comandas\", com a oferta garantida se ele tiver uma. Na conta, toque na mesa e aplique.",
+    },
+    {
       pergunta: "Esqueci o celular / troquei de número.",
       resposta: "A oferta está no número que recebeu a mensagem. Digite esse número; sem ele a tela não acha a oferta.",
     },

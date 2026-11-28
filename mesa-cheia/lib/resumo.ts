@@ -18,15 +18,14 @@ export async function fatosDeHoje(restauranteId = RESTAURANTE_DEMO_ID): Promise<
       .select("desconto, incremental, criado_em, beneficios!inner(clientes!inner(origem, restaurante_id))")
       .eq("beneficios.clientes.restaurante_id", restauranteId)
       .gte("criado_em", desde),
-    db.from("escaneamentos").select("seguiu_em").eq("restaurante_id", restauranteId).gte("criado_em", desde),
+    db.from("escaneamentos").select("checkin_em").eq("restaurante_id", restauranteId).gte("criado_em", desde),
   ]);
   for (const x of [comandas, resgates, qr]) if (x.error) throw x.error;
   const cs = (comandas.data ?? []) as { status: string; beneficio_id: string | null; valor_conta: string | null; desconto: string | null; telefone_novo: boolean }[];
   const rs = (resgates.data ?? []) as unknown as { desconto: string; incremental: boolean; beneficios: { clientes: { origem: string } } }[];
-  const qs = (qr.data ?? []) as { seguiu_em: string | null }[];
+  const qs = (qr.data ?? []) as { checkin_em: string | null }[];
   const fechadas = cs.filter((c) => c.status === "fechada");
   const novos = (origem: string) => rs.filter((x) => x.incremental && x.beneficios?.clientes?.origem === origem).length;
-  const seguiram = qs.filter((q) => q.seguiu_em).length;
   const reais = (v: number) => Math.round(v * 100) / 100;
   return {
     restaurante: r.nome,
@@ -38,9 +37,9 @@ export async function fatosDeHoje(restauranteId = RESTAURANTE_DEMO_ID): Promise<
     descontoDado: reais(rs.reduce((s, x) => s + Number(x.desconto), 0)),
     novosDelivery: novos("delivery"),
     novosRegiao: novos("regiao"),
-    telefonesNovos: cs.filter((c) => c.telefone_novo).length + seguiram,
+    telefonesNovos: cs.filter((c) => c.telefone_novo).length,
     escaneamentos: qs.length,
-    seguiram,
+    checkins: qs.filter((q) => q.checkin_em).length,
   };
 }
 
