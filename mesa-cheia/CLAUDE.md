@@ -107,8 +107,9 @@ npm run check:seed   # imprime a grade gerada pelo seed, sem banco
 app/
   page.tsx               seletor de papel
   dono/page.tsx          painel do dono em abas (?aba=hoje|campanhas|resultados|configurar|demo):
-                         Hoje = planejador + 2 blocos (R$ e clientes) + grade + resumo do dia
-                         recolhido; Preparar (id campanhas) = kits; Resultados = cartões de
+                         Hoje = 2 blocos (R$ e clientes) + planejador + grade + 4 indicadores
+                         (resgates, preparadas, novos no Comer Fora, cupom honrado) + resumo do
+                         dia recolhido; Preparar (id campanhas) = kits; Resultados = cartões de
                          campanha + "Para o iFood" + QR das mesas; Configurar = campanha manual +
                          displays + regras (?dia=&inicio=&fim= vem da grade); Demo = roteiro + bastidores
   salao/page.tsx         salão: "Abrir mesa" (mesa + celular) e "Mesas abertas" (fechar a conta)
@@ -582,8 +583,8 @@ supabase/schema.sql      colar no SQL Editor do Supabase
   ,5 para meia hora (18.5 = 18h30); `timeDaHora`/`horaDoTime`/`formatarHora`
   convertem. Uma visita registrada na hora cheia h conta para a janela se a
   hora h–h+1 encosta nela.
-- **Painel do dono (visual).** Hoje abre na proposta do planejador. Embaixo, dois
-  blocos sem cadeiras-hora: "Mesas vazias" (R$ que não entraram = vazias fracas ÷ 1h30 ×
+- **Painel do dono (visual).** Hoje abre com dois blocos sem cadeiras-hora, depois a
+  proposta do planejador, a grade e 4 indicadores com link para Preparar e Resultados. Os blocos: "Mesas vazias" (R$ que não entraram = vazias fracas ÷ 1h30 ×
   ticket médio, um teto e não uma previsão; e quantos clientes cabiam) e "O que o Mesa
   Cheia trouxe" (clientes novos = cadeiras recuperadas ÷ 1h30, contas deles, barra até a
   meta de 5% e o teto de desconto livre). "Para o iFood" e o QR das mesas ficam em
