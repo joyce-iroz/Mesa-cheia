@@ -598,7 +598,7 @@ function ResultadoAprovacao({ r }: { r: ResultadoCriacao }) {
         <b>Campanha criada.</b> {r.emitidos} clientes recebem a oferta, válida {r.validade}.{" "}
         {r.kit.gerado ? (
           <>
-            Os textos para a equipe estão na <a href="/dono?aba=campanhas">aba Campanhas</a>.
+            Os textos para a equipe estão na <a href="/dono?aba=campanhas">aba Preparar</a>.
           </>
         ) : (
           "Os textos para a equipe não foram gravados; a campanha segue ativa."
