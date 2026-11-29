@@ -106,10 +106,11 @@ npm run check:seed   # imprime a grade gerada pelo seed, sem banco
 ```
 app/
   page.tsx               seletor de papel
-  dono/page.tsx          painel do dono em abas (?aba=hoje|campanhas|configurar|demo):
-                         Hoje = destaque + planejador + grade clicável; Campanhas = kits +
-                         cartões de resultado; Configurar = campanha manual + regras
-                         (?dia=&inicio=&fim= vem do clique na grade); Demo = telefones + registro
+  dono/page.tsx          painel do dono em abas (?aba=hoje|campanhas|resultados|configurar|demo):
+                         Hoje = planejador + 2 blocos (R$ e clientes) + grade + resumo do dia
+                         recolhido; Preparar (id campanhas) = kits; Resultados = cartões de
+                         campanha + "Para o iFood" + QR das mesas; Configurar = campanha manual +
+                         displays + regras (?dia=&inicio=&fim= vem da grade); Demo = roteiro + bastidores
   salao/page.tsx         salão: "Abrir mesa" (mesa + celular) e "Mesas abertas" (fechar a conta)
   api/reset/route.ts     POST: apaga tudo e popula de novo
   api/ocupacao/route.ts  GET: médias por dia da semana × hora
@@ -332,7 +333,7 @@ supabase/schema.sql      colar no SQL Editor do Supabase
   Telefone fora da base: a comanda guarda só os 4 últimos dígitos; se o cliente aceitar
   receber ofertas do Comer Fora, ele vira cliente (`origem = 'salao'`, hash + 4 dígitos) e
   `telefone_novo = true`. Sem aceite, nada além dos 4 dígitos é gravado.
-- **Para o iFood Comer Fora** (bloco no Hoje, `ParaIfood` em lib/painel.ts, 30 dias): novos
+- **Para o iFood Comer Fora** (bloco em Resultados, `ParaIfood` em lib/painel.ts, 30 dias): novos
   usuários do Comer Fora = clientes `delivery` ou `regiao` com resgate incremental; custo por
   novo usuário = desconto dado a eles ÷ quantos; cupom honrado = comandas com oferta fechadas
   com desconto ÷ comandas com oferta fechadas; telefone aceito = `telefone_novo` ÷ telefones
@@ -581,17 +582,15 @@ supabase/schema.sql      colar no SQL Editor do Supabase
   ,5 para meia hora (18.5 = 18h30); `timeDaHora`/`horaDoTime`/`formatarHora`
   convertem. Uma visita registrada na hora cheia h conta para a janela se a
   hora h–h+1 encosta nela.
-- **Painel do dono (visual).** Topo em dois blocos: "O problema" (cadeiras-hora
-  vazias em 30 dias, quantas nos horários abaixo do mínimo, `vaziasAbaixoMinimo30d`,
-  e o dinheiro que não entrou nelas = vazias fracas ÷ 1h30 × ticket médio, um
-  teto e não uma previsão) e "O que foi recuperado" (cadeiras-hora recuperadas,
-  receita de clientes novos em 30 dias, barra até a meta de 5% das vazias dos
-  horários fracos). Indicadores menores embaixo. Cartões de campanha com bloco
-  "Dinheiro" (receita de clientes novos, desconto dado, soma das contas,
-  quanto cada R$ 1 de desconto trouxe).
+- **Painel do dono (visual).** Hoje abre na proposta do planejador. Embaixo, dois
+  blocos sem cadeiras-hora: "Mesas vazias" (R$ que não entraram = vazias fracas ÷ 1h30 ×
+  ticket médio, um teto e não uma previsão; e quantos clientes cabiam) e "O que o Mesa
+  Cheia trouxe" (clientes novos = cadeiras recuperadas ÷ 1h30, contas deles, barra até a
+  meta de 5% e o teto de desconto livre). "Para o iFood" e o QR das mesas ficam em
+  Resultados, não no Hoje.
   Resultado de campanha em cartões: funil (emitidos → resgatados → clientes
   novos), barras recebeu × controle com o lift, custo por cliente novo em
-  destaque; o resto em "Detalhes". Definições em ícones `Info` (tooltip por
+  destaque; vagas, soma das contas e teto usado em "Detalhes". Definições em ícones `Info` (tooltip por
   hover/foco), não em rodapé. Clicar numa célula da grade abre Configurar com a
   janela preenchida (`janelaDaCelula`: horas vizinhas abaixo do mínimo no mesmo
   turno). No planejador, a alternativa de menor custo projetado por cliente

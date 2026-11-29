@@ -1,7 +1,7 @@
 import Link from "next/link";
 
 /** Troque a cada entrega: mostra na aba Demo qual versão está no ar. */
-const VERSAO = "29/11 · limite obrigatório no %, página de cadastro nova";
+const VERSAO = "29/11 · painel do dono simplificado";
 import { Fragment } from "react";
 import { BotaoResetar } from "@/components/BotaoResetar";
 import { Marca } from "@/components/Marca";
@@ -30,7 +30,7 @@ import { entradaKit, recadoDoTurno } from "@/lib/kit-regras";
 import { colaDeRegras } from "@/lib/cola";
 import { canibalizadoEmAlerta } from "@/lib/resultados";
 import { rotuloSegmento } from "@/lib/segmentos";
-import { janelaMaisVazia, type ResumoOcupacao } from "@/lib/ocupacao";
+import type { ResumoOcupacao } from "@/lib/ocupacao";
 import { META_RECUPERACAO } from "@/lib/diagnostico";
 import { PERMANENCIA_H } from "@/lib/resultados";
 
@@ -42,7 +42,8 @@ const fmtData = (d: string) => d.split("-").reverse().slice(0, 2).join("/");
 
 const ABAS = [
   { id: "hoje", rotulo: "Hoje" },
-  { id: "campanhas", rotulo: "Campanhas" },
+  { id: "campanhas", rotulo: "Preparar" },
+  { id: "resultados", rotulo: "Resultados" },
   { id: "configurar", rotulo: "Configurar" },
   { id: "demo", rotulo: "Demo" },
 ] as const;
@@ -100,7 +101,7 @@ export default async function Dono({ searchParams }: { searchParams: Promise<Bus
   }
 
   const temDados = !!resumo && resumo.celulas.length > 0;
-  const contagem: Partial<Record<Aba, number>> = { campanhas: painel?.campanhas.length };
+  const contagem: Partial<Record<Aba, number>> = { campanhas: painel?.campanhas.filter((c) => c.ativa).length };
 
   return (
     <>
@@ -148,6 +149,9 @@ export default async function Dono({ searchParams }: { searchParams: Promise<Bus
 
         {aba === "hoje" && temDados && painel && form?.ctx && regrasInfo && (
           <>
+            <section className="cartao-painel" aria-labelledby="t-plan">
+              <Planejador inicial={planejamentos.find((x) => x.status === "proposta") ?? null} />
+            </section>
             <Destaque
               resumo={resumo!}
               painel={painel.campanhas}
@@ -157,32 +161,34 @@ export default async function Dono({ searchParams }: { searchParams: Promise<Bus
               receitaNova={painel.receitaNova30d}
               ticketMedio={restauranteInfo!.ticket_medio}
             />
-            <BlocoIfood m={painel.ifood} />
-            {resumoInicial && (
-              <section className="cartao-painel" aria-labelledby="t-resumo">
-                <div className="cabecalho-cartao">
-                  <h2 id="t-resumo">Resumo do dia para o WhatsApp</h2>
-                  <span className="legenda">números do banco; a IA só reescreve</span>
-                </div>
-                <ResumoDia inicial={resumoInicial} />
-              </section>
-            )}
-            <section className="cartao-painel" aria-labelledby="t-plan">
-              <Planejador inicial={planejamentos.find((x) => x.status === "proposta") ?? null} />
-            </section>
             <section className="cartao-painel" aria-labelledby="t-ocup">
               <Grade resumo={resumo!} limite={limite} />
             </section>
+            {resumoInicial && (
+              <details className="cartao-painel recolhivel-cartao" aria-labelledby="t-resumo">
+                <summary>
+                  <h2 id="t-resumo">Resumo do dia para o WhatsApp</h2>
+                  <span className="legenda">números do banco; a IA só reescreve</span>
+                </summary>
+                <ResumoDia inicial={resumoInicial} />
+              </details>
+            )}
           </>
         )}
 
         {aba === "campanhas" && painel && (
           <>
             {restauranteInfo && regrasInfo && <BlocoKits campanhas={painel.campanhas} restaurante={restauranteInfo} regras={regrasInfo} />}
+          </>
+        )}
+
+        {aba === "resultados" && painel && (
+          <>
             <section className="cartao-painel" aria-labelledby="t-res">
               <h2 id="t-res">Resultado das campanhas</h2>
               <Resultados campanhas={painel.campanhas} />
             </section>
+            <BlocoIfood m={painel.ifood} />
             <BlocoQr qr={painel.qr} />
           </>
         )}
@@ -269,130 +275,63 @@ function Destaque({
   receitaNova: number;
   ticketMedio: number;
 }) {
-  const pior = janelaMaisVazia(resumo);
-  const resgates = painel.reduce((s, c) => s + c.resultado.resgatados, 0);
-  const incrementais = painel.reduce((s, c) => s + c.resultado.resgatesIncrementais, 0);
   // Teto de 30 dias, a mesma conta da criação de campanha (comprometidoNoPeriodo), em
-  // volta da próxima janela: campanha a menos de 30 dias dela divide o teto. Aberta
-  // segura o teto inteiro; encerrada conta o que gastou.
+  // volta da próxima janela. Aberta segura o teto inteiro; encerrada conta o que gastou.
   const doPeriodo = painel.filter((c) => Math.abs(diasEntre(c.campanha.data_janela, ctx.dataJanela)) < DIAS_DO_TETO);
   const comprometido = comprometidoNoPeriodo(
     doPeriodo.map((c) => ({ ...c.campanha, gasto: c.resultado.custoDescontos })),
     ctx.dataJanela,
   );
-  const reservado = doPeriodo.filter((c) => c.ativa).reduce((s, c) => s + c.campanha.teto, 0);
-  const tetoAtual = {
-    comprometido,
-    reservado,
-    gasto: Math.max(0, comprometido - reservado),
-    n: doPeriodo.length,
-  };
   const restante = Math.max(0, regras.teto_mes - comprometido);
   const usado = regras.teto_mes > 0 ? Math.min(100, (comprometido / regras.teto_mes) * 100) : 0;
-  const fracas = resumo.vaziasAbaixoMinimo30d;
-  // Premissa: cada mesa fica 1h30; cada cadeira vazia nesse tempo é uma conta de ticket médio que não entrou.
-  const naoEntrou = Math.round((fracas / PERMANENCIA_H) * ticketMedio);
-  const meta = Math.max(1, Math.round(fracas * META_RECUPERACAO));
-  const progresso = Math.min(100, (recuperadas / meta) * 100);
-  const entregues = painel.filter((c) => c.kit?.entregue_em).length;
+  // Premissa: cada mesa fica 1h30. Lugar vazio nesse tempo = um cliente que não veio.
+  const clientesFaltando = Math.round(resumo.vaziasAbaixoMinimo30d / PERMANENCIA_H);
+  const naoEntrou = Math.round(clientesFaltando * ticketMedio);
+  const trazidos = Math.round(recuperadas / PERMANENCIA_H);
+  const meta = Math.max(1, Math.round(clientesFaltando * META_RECUPERACAO));
+  const progresso = Math.min(100, (trazidos / meta) * 100);
   const reais = (v: number) => formatarMoeda(v).replace(/,00$/, "");
   return (
-    <>
-      <section className="destaque" aria-label="Resumo do mês">
-        <div className="destaque-bloco destaque-problema">
-          <span className="kpi-rotulo">O problema · últimos 30 dias</span>
-          <div className="destaque-numeros">
-            <span className="destaque-valor vermelho">{fmt.format(resumo.cadeirasHoraVazias30d)}</span>
-            <span className="destaque-de">cadeiras-hora vazias</span>
-          </div>
-          <p className="destaque-linha">
-            <b>{fmt.format(fracas)}</b> delas nos horários abaixo de {fmt.format(regras.ocupacao_min)}%.
-          </p>
-          <div className="destaque-dinheiro">
-            <span className="destaque-dinheiro-valor">{reais(naoEntrou)}</span>
-            <span>
-              que deixaram de entrar nesses horários{" "}
-              <Info
-                texto={`Cadeiras vazias nos horários fracos ÷ ${String(PERMANENCIA_H).replace(".", ",")}h por mesa × ticket médio de ${formatarMoeda(ticketMedio)}. É o máximo em jogo, não uma previsão.`}
-              />
-            </span>
-          </div>
+    <section className="destaque" aria-label="Últimos 30 dias">
+      <div className="destaque-bloco destaque-problema">
+        <span className="kpi-rotulo">Mesas vazias · últimos 30 dias</span>
+        <div className="destaque-numeros">
+          <span className="destaque-valor vermelho">{reais(naoEntrou)}</span>
+          <span className="destaque-de">
+            que não entraram{" "}
+            <Info
+              texto={`Lugares vazios nos horários abaixo de ${fmt.format(regras.ocupacao_min)}% ÷ ${String(PERMANENCIA_H).replace(".", ",")}h por mesa × ticket médio de ${formatarMoeda(ticketMedio)}. É o máximo em jogo, não uma previsão.`}
+            />
+          </span>
         </div>
+        <p className="destaque-linha">
+          Cabiam mais <b>{fmt.format(clientesFaltando)} clientes</b> nos horários fracos.
+        </p>
+      </div>
 
-        <div className="destaque-bloco destaque-recuperado">
-          <span className="kpi-rotulo">O que o Mesa Cheia recuperou · 30 dias</span>
-          <div className="destaque-numeros">
-            <span className="destaque-valor verde">{fmt.format(recuperadas)}</span>
-            <span className="destaque-de">
-              cadeiras-hora{" "}
-              <Info texto="Pessoas trazidas por clientes novos × 1h30 por mesa." />
-            </span>
-          </div>
-          <div className="destaque-dinheiro">
-            <span className="destaque-dinheiro-valor verde">{formatarMoeda(receitaNova)}</span>
-            <span>em contas de clientes novos, já com desconto</span>
-          </div>
-          <div className="destaque-barra" role="img" aria-label={`${Math.round(progresso)}% da meta de ${fmt.format(meta)}`}>
-            <span style={{ width: `${Math.max(progresso, recuperadas > 0 ? 2 : 0)}%` }} />
-          </div>
-          <span className="kpi-nota">
-            {Math.round(progresso)}% da meta de {fmt.format(meta)} ({Math.round(META_RECUPERACAO * 100)}% das vazias nos horários fracos)
+      <div className="destaque-bloco destaque-recuperado">
+        <span className="kpi-rotulo">O que o Mesa Cheia trouxe · 30 dias</span>
+        <div className="destaque-numeros">
+          <span className="destaque-valor verde">{fmt.format(trazidos)}</span>
+          <span className="destaque-de">
+            clientes novos <Info texto="Pessoas nas mesas de quem usou a oferta e não vinha nesse horário." />
           </span>
         </div>
-      </section>
-
-      <section className="mini-kpis" aria-label="Indicadores">
-        {pior && (
-          <div className="mini-kpi">
-            <span>Janela mais vazia</span>
-            <b>
-              {NOMES_DIA[pior.dia]} {pior.inicio}h–{pior.fim}h
-            </b>
-            <small>{fmt.format(Math.round(pior.percentual))}% de ocupação média</small>
-          </div>
-        )}
-        <div className="mini-kpi">
-          <span>
-            Teto de 30 dias{" "}
-            <Info texto="Campanhas a menos de 30 dias uma da outra dividem o mesmo teto, então a virada do mês não zera a conta. Campanha em andamento separa o teto inteiro dela; quando termina, só o que virou desconto fica contando." />
-          </span>
-          <b>{reais(restante)}</b>
-          <div className="kpi-barra" aria-hidden="true">
-            <span style={{ width: `${usado}%` }} />
-          </div>
-          <small>
-            livres de {reais(regras.teto_mes)}
-            {tetoAtual.n > 0 && ` · ${tetoAtual.n} ${tetoAtual.n === 1 ? "campanha" : "campanhas"}`} ·{" "}
-            <Link href="/dono?aba=configurar&regras=1#regras">alterar</Link>
-          </small>
-          {tetoAtual.comprometido > 0 && (
-            <small>
-              {formatarMoeda(tetoAtual.gasto)} gastos
-              {tetoAtual.reservado > 0 && ` · ${formatarMoeda(tetoAtual.reservado)} reservados em campanhas abertas`}
-            </small>
-          )}
+        <p className="destaque-linha">
+          <b className="verde">{formatarMoeda(receitaNova)}</b> em contas, já com desconto.
+        </p>
+        <div className="destaque-barra" role="img" aria-label={`${Math.round(progresso)}% da meta de ${fmt.format(meta)}`}>
+          <span style={{ width: `${Math.max(progresso, trazidos > 0 ? 2 : 0)}%` }} />
         </div>
-        <div className="mini-kpi">
-          <span>Resgates</span>
-          <b>{resgates}</b>
-          <small>
-            <span className="verde">{incrementais} de clientes novos</span>
-          </small>
-        </div>
-        <div className="mini-kpi">
-          <span>
-            Kit entregue à equipe{" "}
-            <Info texto="Campanhas em que você copiou a mensagem para a equipe." />
-          </span>
-          <b>
-            {entregues} de {painel.length}
-          </b>
-          <small>
-            <Link href="/dono?aba=campanhas">ver kits</Link>
-          </small>
-        </div>
-      </section>
-    </>
+        <span className="kpi-nota">
+          meta: {fmt.format(meta)} clientes ({Math.round(META_RECUPERACAO * 100)}% do que cabia)
+        </span>
+        <span className="kpi-nota">
+          Teto de desconto: <b>{reais(restante)}</b> livres de {reais(regras.teto_mes)} ({Math.round(usado)}% usado) ·{" "}
+          <Link href="/dono?aba=configurar&regras=1#regras">alterar</Link>
+        </span>
+      </div>
+    </section>
   );
 }
 
@@ -473,7 +412,7 @@ const pctFmt = (v: number) => `${fmt.format(Math.round(v * 10) / 10)}%`;
 /** Uma campanha por cartão: funil, efeito contra o controle e custo por cliente novo em destaque. */
 function Resultados({ campanhas }: { campanhas: CampanhaPainel[] }) {
   if (campanhas.length === 0) {
-    return <p className="legenda">Nenhuma campanha ainda. Gere uma proposta na aba Hoje.</p>;
+    return <p className="legenda">Nenhuma campanha ainda. Aprove uma proposta na aba Hoje.</p>;
   }
   return (
     <div className="campanhas">
@@ -535,23 +474,6 @@ function CartaoCampanha({ cp }: { cp: CampanhaPainel }) {
               <b className={r.resgatesIncrementais > 0 ? "verde" : undefined}>{r.resgatesIncrementais}</b>
             </div>
           </div>
-          <div className="vagas">
-            <span className="vagas-titulo">
-              {cp.vagas.total} vagas de até {formatarMoeda(cp.vagas.valor)}{" "}
-              <Info
-                texto={`O teto de ${formatarMoeda(c.teto)} vira vagas. ${c.tipo === "percentual" ? `Cada vaga separa o desconto de uma conta média; conta maior usa a folga do teto.` : "Cada vaga separa o valor do desconto."} Quem confirma pela oferta ou chega ao salão guarda uma e não fica sem desconto. Sem vaga livre, quem não confirmou ouve que as vagas acabaram.`}
-              />
-            </span>
-            <span>
-              <b>{cp.vagas.usadas}</b> usadas
-            </span>
-            <span>
-              <b>{cp.vagas.garantidas}</b> garantidas
-            </span>
-            <span>
-              <b className={cp.vagas.livres > 0 ? "verde" : undefined}>{cp.vagas.livres}</b> livres
-            </span>
-          </div>
         </div>
 
         <div className="campanha-bloco">
@@ -588,31 +510,6 @@ function CartaoCampanha({ cp }: { cp: CampanhaPainel }) {
           )}
         </div>
 
-        <div className="campanha-bloco campanha-dinheiro">
-          <span className="bloco-titulo">Dinheiro</span>
-          <div className="dinheiro-linha">
-            <span>
-              Receita de clientes novos <Info texto="Contas dos clientes novos, já com desconto." />
-            </span>
-            <b className={r.receitaIncremental > 0 ? "verde" : undefined}>{formatarMoeda(r.receitaIncremental)}</b>
-          </div>
-          <div className="dinheiro-linha">
-            <span>Desconto dado</span>
-            <b>− {formatarMoeda(r.custoDescontos)}</b>
-          </div>
-          <div className="dinheiro-linha">
-            <span>Soma das contas</span>
-            <b>{formatarMoeda(r.somaContas)}</b>
-          </div>
-          <p className="legenda">
-            {r.custoDescontos > 0
-              ? r.receitaIncremental > 0
-                ? `Cada R$ 1 de desconto trouxe ${formatarMoeda(r.receitaIncremental / r.custoDescontos)} em contas novas.`
-                : "O desconto não trouxe conta nova: foi para quem já vinha."
-              : "Ainda sem resgates."}
-          </p>
-        </div>
-
         <div className="campanha-bloco campanha-chave">
           <span className="bloco-titulo">
             Custo por cliente novo{" "}
@@ -624,7 +521,7 @@ function CartaoCampanha({ cp }: { cp: CampanhaPainel }) {
             {r.custoPorIncremental === null ? (r.resgatados > 0 ? "sem cliente novo" : "—") : formatarMoeda(r.custoPorIncremental)}
           </b>
           <span className="legenda">
-            {formatarMoeda(r.custoDescontos)} gastos de {formatarMoeda(c.teto)} de teto
+            {formatarMoeda(r.custoDescontos)} de desconto · {formatarMoeda(r.receitaIncremental)} em contas novas
           </span>
           {alerta && (
             <span className="alerta-canibal-linha">
@@ -638,7 +535,34 @@ function CartaoCampanha({ cp }: { cp: CampanhaPainel }) {
         <summary>
           Detalhes e benefícios emitidos <span className="qtd">{beneficios.length}</span>
         </summary>
+          <div className="vagas">
+          <span className="vagas-titulo">
+            {cp.vagas.total} vagas de até {formatarMoeda(cp.vagas.valor)}{" "}
+            <Info
+              texto={`O teto de ${formatarMoeda(c.teto)} vira vagas. ${c.tipo === "percentual" ? `Cada vaga separa o desconto de uma conta média; conta maior usa a folga do teto.` : "Cada vaga separa o valor do desconto."} Quem confirma pela oferta ou chega ao salão guarda uma e não fica sem desconto. Sem vaga livre, quem não confirmou ouve que as vagas acabaram.`}
+            />
+          </span>
+          <span>
+            <b>{cp.vagas.usadas}</b> usadas
+          </span>
+          <span>
+            <b>{cp.vagas.garantidas}</b> garantidas
+          </span>
+          <span>
+            <b className={cp.vagas.livres > 0 ? "verde" : undefined}>{cp.vagas.livres}</b> livres
+          </span>
+        </div>
         <dl className="campanha-detalhes">
+          <div>
+            <dt>Soma das contas</dt>
+            <dd>{formatarMoeda(r.somaContas)}</dd>
+          </div>
+          <div>
+            <dt>Teto usado</dt>
+            <dd>
+              {formatarMoeda(r.custoDescontos)} de {formatarMoeda(c.teto)}
+            </dd>
+          </div>
           <div>
             <dt>
               Para quem já vinha <Info texto="Desconto dado a quem já frequentava esse horário e viria de qualquer jeito." />
@@ -724,7 +648,7 @@ function Roteiro({ conta }: { conta: ContaDeTeste | null }) {
         </li>
         <li>
           <b>O número aparece no painel.</b> “Para o iFood Comer Fora” conta o novo usuário e o cupom honrado.{" "}
-          <a href="/dono?aba=hoje">Ver o painel →</a>
+          <a href="/dono?aba=resultados">Ver os resultados →</a>
         </li>
       </ol>
       <p className="legenda roteiro-sem-qr">
