@@ -29,7 +29,7 @@ const cola = colaDeRegras({ beneficio: "15% de desconto, até R$ 30", validade: 
 ok(cola.length >= 10 && cola.every((l) => l.pergunta && l.resposta), `cola tem ${cola.length} respostas`);
 ok(cola.filter((l) => l.principal).length === 5, "cola impressa tem as 5 principais");
 ok(!cola.some((l) => /comanda/i.test(l.resposta)), "cola não usa a palavra comanda");
-ok(!/desconto|cupom|grátis|\d\s*%|R\$/i.test(`${DISPLAY_FIXO.titulo} ${DISPLAY_FIXO.linha}`) && /check-in/.test(DISPLAY_FIXO.linha), "display fixo da mesa convida ao check-in sem citar desconto");
+ok(!/desconto|cupom|grátis|\d\s*%|R\$/i.test(`${DISPLAY_FIXO.titulo} ${DISPLAY_FIXO.linha}`) && /check-in/.test(DISPLAY_FIXO.linha) && /cardápio/i.test(DISPLAY_FIXO.titulo), "display fixo da mesa é o cardápio e convida ao check-in sem citar desconto");
 ok(cola.some((l) => /maquininha/i.test(l.pergunta)), "cola responde a dúvida da maquininha");
 ok(cola.some((l) => /check-in/i.test(l.pergunta)), "cola responde a dúvida do check-in");
 

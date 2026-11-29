@@ -1,7 +1,7 @@
 import Link from "next/link";
 
 /** Troque a cada entrega: mostra na aba Demo qual versão está no ar. */
-const VERSAO = "29/11 · Hoje começa pelos números, indicadores depois da grade";
+const VERSAO = "29/11 · QR da mesa abre o cardápio, com check-in no topo";
 import { Fragment } from "react";
 import { BotaoResetar } from "@/components/BotaoResetar";
 import { Marca } from "@/components/Marca";
@@ -212,7 +212,7 @@ export default async function Dono({ searchParams }: { searchParams: Promise<Bus
               <section className="cartao-painel" aria-labelledby="t-mesas">
                 <h2 id="t-mesas">Displays das mesas</h2>
                 <p className="legenda" style={{ marginBottom: 12 }}>
-                  Um display por mesa, com o QR de check-in pelo iFood. Não muda de campanha para campanha: imprima uma vez.
+                  Um display por mesa com o QR do cardápio. Quem recebeu oferta faz check-in na mesma tela. Não muda de campanha para campanha: imprima uma vez.
                 </p>
                 <a className="botao primario" href="/dono/salao/imprimir">
                   Imprimir os displays
@@ -442,7 +442,7 @@ function BlocoIfood({ m }: { m: ParaIfood }) {
         <div className="mini-kpi">
           <span>
             Check-in pelo QR da mesa{" "}
-            <Info texto="Quem escaneou o display impresso na mesa e fez check-in: a comanda abriu sem o garçom digitar nada, com a oferta garantida quando havia. O QR mede alcance; o efeito das campanhas é medido contra o grupo de controle." />
+            <Info texto="O QR da mesa abre o cardápio. Daqueles que abriram, quantos fizeram check-in: a mesa abriu sem o garçom digitar nada, com a oferta garantida quando havia. O efeito das campanhas é medido contra o grupo de controle." />
           </span>
           <b>{pct(m.qrCheckins, m.qrEscaneamentos)}</b>
           <small>
@@ -686,7 +686,7 @@ function Roteiro({ conta }: { conta: ContaDeTeste | null }) {
         </li>
         <li className="roteiro-qr">
           <div>
-            <b>{conta.nome} senta na mesa 7 e faz check-in.</b> Escaneie o QR e toque em <b>{conta.nome}</b>.
+            <b>{conta.nome} senta na mesa 7 e abre o cardápio.</b> Escaneie o QR, toque em “Fazer check-in” e em <b>{conta.nome}</b>.
             <small>A mesa 7 aparece sozinha no salão, em “Mesas abertas”, em até 5 segundos.</small>
           </div>
           <QrMesa mesa={7} />
@@ -761,7 +761,7 @@ function BlocoQr({ qr }: { qr: SalaoQr }) {
         </span>
       </div>
       {qr.porMesa.length === 0 ? (
-        <p className="legenda">Nenhum escaneamento ainda. Imprima o material do salão no kit de uma campanha.</p>
+        <p className="legenda">Ninguém abriu o cardápio pelo QR ainda. Imprima os displays das mesas em Configurar.</p>
       ) : (
         <ul className="qr-mesas">
           {qr.porMesa.map((m) => (

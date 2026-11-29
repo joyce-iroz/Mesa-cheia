@@ -1029,3 +1029,19 @@ a.botao { text-decoration: none; display: inline-flex; align-items: center; just
 .diag-enviado p { margin: 0; line-height: 1.5; color: var(--texto-2); }
 .diag-sugestao-final { padding: 14px 16px; border-radius: 12px; background: var(--vermelho-fundo); border: 1px solid var(--vermelho-borda); color: var(--texto) !important; }
 .diag-enviado .botao { align-self: flex-start; }
+
+/* Cardápio da mesa (QR): check-in recolhido no topo, cardápio só para ver */
+.cardapio-topo { display: flex; flex-direction: column; gap: 4px; }
+.cardapio-topo h1 { margin: 0; font-family: var(--fonte-titulo); font-size: 30px; font-weight: 600; line-height: 1.1; letter-spacing: -0.02em; }
+.checkin-chamada > summary { list-style: none; cursor: pointer; display: flex; flex-direction: column; gap: 8px; }
+.checkin-chamada > summary::-webkit-details-marker { display: none; }
+.checkin-chamada > summary b { font-size: 18px; }
+.checkin-chamada > summary span { color: var(--texto-2); font-size: 15px; line-height: 1.4; }
+.checkin-chamada > summary .checkin-abrir { color: #fff; display: flex; align-items: center; justify-content: center; margin-top: 4px; }
+.checkin-chamada[open] > summary .checkin-abrir { display: none; }
+.cardapio-secao h2 { margin: 8px 0 6px; font-family: var(--fonte-titulo); font-size: 20px; font-weight: 600; }
+.cardapio-secao ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.cardapio-secao li { display: flex; justify-content: space-between; gap: 16px; padding: 12px 0; border-bottom: 1px solid var(--borda); }
+.cardapio-secao li div { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.cardapio-secao li small { color: var(--texto-suave); font-size: 13px; line-height: 1.35; }
+.cardapio-preco { font-family: var(--fonte-titulo); font-weight: 600; white-space: nowrap; }
