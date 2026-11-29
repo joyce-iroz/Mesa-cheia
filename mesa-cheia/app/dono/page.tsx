@@ -1,7 +1,7 @@
 import Link from "next/link";
 
 /** Troque a cada entrega: mostra na aba Demo qual versão está no ar. */
-const VERSAO = "29/11 · painel do dono simplificado";
+const VERSAO = "29/11 · Hoje começa pelos números, indicadores depois da grade";
 import { Fragment } from "react";
 import { BotaoResetar } from "@/components/BotaoResetar";
 import { Marca } from "@/components/Marca";
@@ -149,9 +149,6 @@ export default async function Dono({ searchParams }: { searchParams: Promise<Bus
 
         {aba === "hoje" && temDados && painel && form?.ctx && regrasInfo && (
           <>
-            <section className="cartao-painel" aria-labelledby="t-plan">
-              <Planejador inicial={planejamentos.find((x) => x.status === "proposta") ?? null} />
-            </section>
             <Destaque
               resumo={resumo!}
               painel={painel.campanhas}
@@ -161,9 +158,13 @@ export default async function Dono({ searchParams }: { searchParams: Promise<Bus
               receitaNova={painel.receitaNova30d}
               ticketMedio={restauranteInfo!.ticket_medio}
             />
+            <section className="cartao-painel" aria-labelledby="t-plan">
+              <Planejador inicial={planejamentos.find((x) => x.status === "proposta") ?? null} />
+            </section>
             <section className="cartao-painel" aria-labelledby="t-ocup">
               <Grade resumo={resumo!} limite={limite} />
             </section>
+            <Indicadores campanhas={painel.campanhas} ifood={painel.ifood} />
             {resumoInicial && (
               <details className="cartao-painel recolhivel-cartao" aria-labelledby="t-resumo">
                 <summary>
@@ -330,6 +331,56 @@ function Destaque({
           Teto de desconto: <b>{reais(restante)}</b> livres de {reais(regras.teto_mes)} ({Math.round(usado)}% usado) ·{" "}
           <Link href="/dono?aba=configurar&regras=1#regras">alterar</Link>
         </span>
+      </div>
+    </section>
+  );
+}
+
+/** Quatro números depois da grade: o que já aconteceu, com link para onde está o detalhe. */
+function Indicadores({ campanhas, ifood }: { campanhas: CampanhaPainel[]; ifood: ParaIfood }) {
+  const resgates = campanhas.reduce((s, c) => s + c.resultado.resgatados, 0);
+  const novos = campanhas.reduce((s, c) => s + c.resultado.resgatesIncrementais, 0);
+  const ativas = campanhas.filter((c) => c.ativa);
+  const prontas = ativas.filter((c) => c.kit?.entregue_em && c.kit?.impresso_em).length;
+  const usuarios = ifood.deliveryNoSalao + ifood.regiaoNoSalao;
+  const honrado = ifood.fechadasComOferta > 0 ? `${Math.round((ifood.honradas / ifood.fechadasComOferta) * 100)}%` : "—";
+  return (
+    <section className="mini-kpis" aria-label="Indicadores">
+      <div className="mini-kpi">
+        <span>Resgates</span>
+        <b>{resgates}</b>
+        <small>
+          <span className="verde">{novos} de clientes novos</span> · <Link href="/dono?aba=resultados">ver campanhas</Link>
+        </small>
+      </div>
+      <div className="mini-kpi">
+        <span>
+          Campanhas preparadas <Info texto="Por vir, com a mensagem da equipe copiada e o material impresso." />
+        </span>
+        <b>
+          {prontas} de {ativas.length}
+        </b>
+        <small>
+          <Link href="/dono?aba=campanhas">preparar</Link>
+        </small>
+      </div>
+      <div className="mini-kpi">
+        <span>
+          Novos no Comer Fora <Info texto="Clientes do delivery desta casa ou da região que vieram ao salão pela oferta, nos últimos 30 dias." />
+        </span>
+        <b className={usuarios > 0 ? "verde" : undefined}>{usuarios}</b>
+        <small>
+          <Link href="/dono?aba=resultados">para o iFood</Link>
+        </small>
+      </div>
+      <div className="mini-kpi">
+        <span>
+          Cupom honrado <Info texto="Mesas abertas com oferta garantida que fecharam com o desconto." />
+        </span>
+        <b className={ifood.fechadasComOferta > 0 && ifood.honradas === ifood.fechadasComOferta ? "verde" : undefined}>{honrado}</b>
+        <small>
+          {ifood.honradas} de {ifood.fechadasComOferta} mesas com oferta
+        </small>
       </div>
     </section>
   );
