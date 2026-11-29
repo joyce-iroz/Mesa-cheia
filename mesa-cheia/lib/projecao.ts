@@ -113,11 +113,11 @@ export function descontoTipico(
 export const FOLGA_CONTA = 1;
 
 /**
- * Quanto do teto uma vaga separa. Valor fixo: o valor, exato. Em %: o desconto de uma
- * conta de ticket médio, sem passar do limite por conta ("15% até R$ 30", ticket R$ 78:
- * R$ 11,70). Separar o máximo (R$ 30) prenderia o teto à toa, já que a mesa média leva
- * R$ 11,70. Conta acima da média usa a folga do teto; sem folga, leva ao menos o valor
- * da vaga, que é o que fica garantido.
+ * Quanto do teto uma vaga separa: o máximo que uma mesa pode levar, para que toda mesa
+ * garantida receba o desconto inteiro que a oferta prometeu. Valor fixo: o valor. Em %: o
+ * limite por conta ("5% até R$ 10" separa R$ 10; teto de R$ 150 = 15 mesas). Baixar o
+ * limite libera mais mesas. Campanha antiga sem limite (só existe no histórico do seed):
+ * o desconto de uma conta de ticket médio, como era antes.
  */
 export function valorDaVaga(
   c: { tipo: TipoBeneficio; valor: number; limite_por_conta?: number | null },
@@ -125,6 +125,7 @@ export function valorDaVaga(
   descontoMaxPct: number,
 ): number {
   if (c.tipo === "valor_fixo") return r2(c.valor);
+  if (c.limite_por_conta) return r2(c.limite_por_conta);
   return descontoTipico(c.tipo, c.valor, ticket * FOLGA_CONTA, descontoMaxPct, c.limite_por_conta ?? null);
 }
 

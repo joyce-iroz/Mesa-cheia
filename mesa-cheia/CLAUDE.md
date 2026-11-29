@@ -273,18 +273,19 @@ supabase/schema.sql      colar no SQL Editor do Supabase
 - **Desconto no resgate** (`calcularDesconto`): nominal do benefício, limitado
   a `desconto_max`% da conta e ao que resta do teto da campanha. A função SQL
   `resgatar_beneficio` aplica de novo o limite do teto, com trava na campanha.
-- **Limite por conta** (`campanhas.limite_por_conta`, só para %): "20% de desconto,
-  até R$ 30". `calcularDesconto` aplica o menor entre o %, o limite, `desconto_max`%
+- **Limite por conta** (`campanhas.limite_por_conta`, OBRIGATÓRIO para %): "20% de desconto,
+  até R$ 30". `lerProposta` recusa % sem limite (formulário, planejador e modelo); só as duas
+  campanhas antigas do histórico do seed têm `null`. `calcularDesconto` aplica o menor entre o %, o limite, `desconto_max`%
   da conta e o que a mesa pode levar do teto (`limitadoPor: "limite"`).
   `textoBeneficio(tipo, valor, limite)` escreve o limite. O planejador escolhe de
   `LIMITES_POR_CONTA` (lista fechada; `limites_por_conta` no cardápio; cardápio
   antigo, sem a chave, usa a mesma lista fixa); a regra fixa usa o menor limite que cobre o dobro do desconto numa
   conta média. O kit pode citar "R$ limite" além do %.
 - **Vagas do teto** (lib/vagas.ts, `valorDaVaga`, `vagasDoTeto`). Cada vaga separa do
-  teto: valor fixo = o valor, exato; % = o desconto de uma conta de ticket médio
-  (`FOLGA_CONTA` = 1), sem passar do limite por conta. Não separa o máximo: "15% até
-  R$ 30" com ticket R$ 78 separa R$ 11,70, não R$ 30. Conta acima da média usa a
-  folga do teto; sem folga, leva ao menos o valor da vaga, que é o garantido. Vaga é guardada (`beneficios.reserva_ate`,
+  teto o máximo que uma mesa pode levar, para toda mesa garantida receber o desconto inteiro
+  prometido: valor fixo = o valor; % = o limite por conta ("5% até R$ 10" separa R$ 10; teto de
+  R$ 150 = 15 mesas). Baixar o limite libera mais mesas, e a prévia do planejador muda junto.
+  Campanha antiga sem limite: o desconto de uma conta de ticket médio. Vaga é guardada (`beneficios.reserva_ate`,
   `reserva_origem`) quando o cliente confirma na página da oferta
   (`/oferta/[token]`, `confirmacao`) ou quando o salão consulta o telefone
   (`chegada`). Quem tem vaga guardada nunca fica sem desconto; quem não tem pega uma

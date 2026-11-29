@@ -385,7 +385,11 @@ function Editor({ cardapio, p, aoMudar }: { cardapio: Cardapio; p: PropostaCampa
   function trocarTipo(tipo: PropostaCampanha["tipo"]) {
     const lista = cardapio.valores_permitidos[tipoDoCardapio(tipo)];
     const valor = lista.includes(p.valor) ? p.valor : ([...lista].reverse().find((v) => v <= p.valor) ?? lista[0]);
-    aoMudar({ ...p, tipo, valor, limite_por_conta: tipo === "percentual" ? p.limite_por_conta ?? null : null });
+    // Desconto em % sempre tem limite por conta: sem ele a vaga não tem valor e a mesa garantida
+    // pode ficar sem o desconto prometido. Vem o limite que já estava, ou um do meio da lista.
+    const limites = limitesDoCardapio(cardapio);
+    const limite = p.limite_por_conta ?? limites[Math.floor(limites.length / 2)] ?? null;
+    aoMudar({ ...p, tipo, valor, limite_por_conta: tipo === "percentual" ? limite : null });
   }
 
   // Dias com janela candidata, na ordem da semana (seg → dom). O dono escolhe o dia e
@@ -491,10 +495,10 @@ function Editor({ cardapio, p, aoMudar }: { cardapio: Cardapio; p: PropostaCampa
         <label className="campo">
           Limite por conta
           <select
-            value={p.limite_por_conta ?? 0}
+            value={p.limite_por_conta ?? ""}
             onChange={(e) => aoMudar({ ...p, limite_por_conta: Number(e.target.value) || null })}
           >
-            <option value={0}>sem limite</option>
+            {p.limite_por_conta === null && <option value="">escolha um limite</option>}
             {limitesDoCardapio(cardapio).map((l) => (
               <option key={l} value={l}>
                 até {formatarMoeda(l)}

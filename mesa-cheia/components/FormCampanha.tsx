@@ -28,7 +28,7 @@ export function FormCampanha({ dias, horas, fecha, janelaInicial, contextoInicia
   const [valor, setValor] = useState("15");
   const [teto, setTeto] = useState("300");
   const [semanas, setSemanas] = useState(1);
-  const [limiteConta, setLimiteConta] = useState(""); // só %: desconto máximo por conta, em R$; vazio = sem limite
+  const [limiteConta, setLimiteConta] = useState("30"); // só %: desconto máximo por conta, em R$; obrigatório
   const [ctx, setCtx] = useState<ContextoJanela | null>(contextoInicial);
   const [carregandoCtx, setCarregandoCtx] = useState(false);
   const [enviando, setEnviando] = useState(false);
@@ -266,12 +266,13 @@ export function FormCampanha({ dias, horas, fecha, janelaInicial, contextoInicia
 
       {tipo === "percentual" && (
         <label className="campo">
-          Limite por conta (opcional)
+          Limite por conta
+          <small className="legenda">Cada mesa garantida separa este valor do teto. Menor limite, mais mesas.</small>
           <span className="entrada">
             <span>R$</span>
             <input
               inputMode="decimal"
-              placeholder="sem limite"
+              placeholder="ex.: 30"
               value={limiteConta}
               onChange={(e) => setLimiteConta(e.target.value)}
               onBlur={() => setLimiteConta((v) => (v.trim() ? reformatar(v, 2) : ""))}

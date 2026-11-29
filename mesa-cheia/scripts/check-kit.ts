@@ -4,6 +4,8 @@ import { colaDeRegras } from "../lib/cola";
 import { conferirResumo, resumoTemplate, type FatosDoDia } from "../lib/resumo-regras";
 import { tokenDaMesa } from "../lib/hash";
 import { SEGMENTOS } from "../lib/segmentos";
+import { valorDaVaga, vagasDoTeto } from "../lib/projecao";
+import { lerProposta } from "../lib/campanha";
 
 let falhas = 0;
 const ok = (cond: boolean, msg: string) => {
@@ -41,6 +43,14 @@ ok(conferirResumo(t + "\nAproveite!", f).some((x) => x.includes("aproveite")), "
 
 const a = tokenDaMesa("r1", 7);
 ok(a === tokenDaMesa("r1", 7) && a !== tokenDaMesa("r1", 8) && /^[0-9a-f]{24}$/.test(a), "token da mesa é fixo e único por mesa");
+
+// Vagas: em % a vaga separa o limite inteiro; limite menor dá mais mesas; % sem limite é recusado.
+const v10 = valorDaVaga({ tipo: "percentual", valor: 5, limite_por_conta: 10 }, 78, 20);
+const v5 = valorDaVaga({ tipo: "percentual", valor: 5, limite_por_conta: 5 }, 78, 20);
+ok(v10 === 10 && vagasDoTeto(150, 0, 0, v10).total === 15, `5% até R$ 10 com teto R$ 150 dá 15 mesas (${vagasDoTeto(150, 0, 0, v10).total})`);
+ok(vagasDoTeto(150, 0, 0, v5).total === 30, "baixar o limite para R$ 5 libera 30 mesas");
+const semLimite = lerProposta({ dia_semana: 2, hora_inicio: 18, hora_fim: 20, segmento: "delivery_nunca_veio", tipo: "percentual", valor: 5, teto: 150, limite_por_conta: null });
+ok("bloqueios" in semLimite && semLimite.bloqueios.some((b) => b.mensagem.includes("limite")), "desconto em % sem limite é recusado");
 
 console.log(falhas ? `\n${falhas} falha(s)` : "\ntodos passaram");
 process.exit(falhas ? 1 : 0);

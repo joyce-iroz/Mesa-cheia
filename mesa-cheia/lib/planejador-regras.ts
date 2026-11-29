@@ -73,7 +73,7 @@ export type JanelaCardapio = {
 };
 
 /** Limites por conta que a IA e o editor podem escolher (R$). Só para desconto em %. */
-export const LIMITES_POR_CONTA = [10, 15, 20, 25, 30, 40, 50];
+export const LIMITES_POR_CONTA = [5, 10, 15, 20, 25, 30, 40, 50];
 // Cardápio de antes do limite por conta: usa a lista fixa (também é fechada, em código).
 export const limitesDoCardapio = (c: Cardapio) => c.limites_por_conta ?? LIMITES_POR_CONTA;
 
@@ -197,6 +197,8 @@ export function validarContraCardapio(p: PropostaCampanha, cardapio: Cardapio): 
   const tipo = tipoDoCardapio(p.tipo);
   if (p.tipo === "percentual" && p.valor > cardapio.regras.desconto_max)
     erros.push(`valor ${p.valor}% está acima do desconto_max de ${cardapio.regras.desconto_max}%`);
+  if (p.tipo === "percentual" && p.limite_por_conta === null)
+    erros.push(`desconto_percentual precisa de limite_por_conta: um de limites_por_conta (${limitesDoCardapio(cardapio).join(", ")})`);
   if (p.limite_por_conta !== null && !limitesDoCardapio(cardapio).includes(p.limite_por_conta))
     erros.push(
       `limite_por_conta ${p.limite_por_conta} não está em limites_por_conta (${limitesDoCardapio(cardapio).join(", ") || "use null"})`,

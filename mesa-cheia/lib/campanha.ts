@@ -83,6 +83,10 @@ export function lerProposta(x: unknown): { proposta: PropostaCampanha } | { bloq
   if (p.limite_por_conta !== null) {
     if (!Number.isFinite(p.limite_por_conta) || p.limite_por_conta <= 0) erros.push("limite por conta precisa ser maior que zero");
     else if (p.tipo === "valor_fixo") p.limite_por_conta = null; // valor fixo já é o limite
+  } else if (p.tipo === "percentual") {
+    // Sem limite, uma conta grande come o teto e quem garantiu a mesa fica sem o desconto
+    // prometido. O limite é o que cada vaga separa do teto (valorDaVaga).
+    erros.push("desconto em % precisa de um limite por conta em R$ (ex.: 15% até R$ 30)");
   }
   if (erros.length) return { bloqueios: erros.map((mensagem) => ({ regra: "dados", mensagem })) };
   return { proposta: p as PropostaCampanha };
