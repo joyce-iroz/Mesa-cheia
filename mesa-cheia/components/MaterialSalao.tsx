@@ -60,7 +60,7 @@ export function MaterialDaCampanha({ m, campanhaId }: { m: MaterialCampanha; cam
   );
 }
 
-/** Material fixo do salão: um display por mesa, com o QR de check-in daquela mesa. Imprime uma vez. */
+/** Material fixo do salão: um display por mesa, com o QR do cardápio (e do check-in) daquela mesa. Imprime uma vez. */
 export function MaterialDasMesas({ m }: { m: MaterialMesas }) {
   const grupos: (typeof m.mesas)[] = [];
   for (let i = 0; i < m.mesas.length; i += 4) grupos.push(m.mesas.slice(i, i + 4));
@@ -71,7 +71,7 @@ export function MaterialDasMesas({ m }: { m: MaterialMesas }) {
           <a href="/dono?aba=configurar">← Voltar</a>
           <h1>Displays das mesas</h1>
           <p className="legenda">
-            {m.mesas.length} mesas, cada uma com o QR de check-in dela. Imprima uma vez e deixe na mesa: o QR não muda de
+            {m.mesas.length} mesas, cada uma com o QR dela: abre o cardápio, e quem recebeu oferta faz check-in na mesma tela. Imprima uma vez e deixe na mesa: o QR não muda de
             campanha para campanha nem depois de resetar a demo. Imprima a partir do endereço oficial: o QR aponta para{" "}
             <b>{m.host}</b>.
           </p>

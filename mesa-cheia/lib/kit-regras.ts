@@ -24,8 +24,8 @@ export const CAMPOS_KIT = ["script_garcom", "mensagem_equipe", "cartaz_titulo", 
  * Lido por todos os que sentam: não cita valor nem promete desconto; quem tem oferta reconhece.
  */
 export const DISPLAY_FIXO = {
-  titulo: "Recebeu oferta do iFood?",
-  linha: "Aponte a câmera aqui e faça check-in pelo iFood Comer Fora. A oferta entra sozinha na sua conta.",
+  titulo: "Cardápio",
+  linha: "Aponte a câmera para ver o cardápio. Recebeu oferta do iFood Comer Fora? Faça check-in na mesma tela e ela entra na sua conta.",
 };
 
 export type EntradaKit = {

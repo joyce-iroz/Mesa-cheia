@@ -124,10 +124,11 @@ app/
   api/salao/comandas/[id]/fechar        POST {valor_conta, pessoas, sem_desconto?}: fecha, idempotente
   api/salao/comandas/[id]/consentimento POST {telefone}: telefone novo aceitou ofertas
   q/[token]/route.ts     GET: QR impresso da mesa; conta o escaneamento e leva a /checkin/[token]
-  checkin/[token]/page.tsx  check-in na mesa (simula o app do iFood): "Tenho uma oferta" (clientes de teste) ou "Primeira vez aqui" (celular)
+  checkin/[token]/page.tsx  cardápio da mesa (simula o app do iFood): check-in recolhido no topo ("Tenho uma
+                         oferta" ou "Primeira vez aqui") e o cardápio da casa embaixo, só para ver
   api/checkin/[token]    POST {escaneamento, telefone}: abre a comanda da mesa (origem "qr")
   dono/kit/[campanhaId]/imprimir  material da campanha em A4: aviso da entrada e folha da equipe
-  dono/salao/imprimir    material fixo: um display por mesa com o QR de check-in (imprime uma vez)
+  dono/salao/imprimir    material fixo: um display "Cardápio" por mesa com o QR (imprime uma vez)
   api/kits/[campanhaId]/impresso  POST: o dono abriu a impressão (passo 2 do kit feito)
   api/resumo             POST: a IA reescreve o resumo do dia (números conferidos)
   api/janelas            GET: janelas candidatas cruas + cardápio enviado ao modelo
@@ -190,6 +191,7 @@ lib/
   hash.ts                hashTelefone e tokenDaMesa: HMAC com TELEFONE_SEGREDO (node:crypto)
   casa.ts                QR da mesa: mesaDoToken, registrarEscaneamento, fazerCheckin,
                          contasDeTeste, registrarVisitaDoDia, resumoQr ("server-only")
+  cardapio.ts            CARDAPIO_DEMO: cardápio fixo da Cantina do Bairro para o QR da mesa (puro)
   cola.ts                colaDeRegras: dúvidas do cliente e a resposta da regra (puro, sem IA)
   material.ts            carregarMaterialCampanha (kit validado, recado, cola) e
                          carregarMaterialMesas (QR por mesa) ("server-only")
@@ -381,6 +383,12 @@ supabase/schema.sql      colar no SQL Editor do Supabase
   campanhas continua medido pelo controle. O reset grava 46 escaneamentos dos últimos 21 dias,
   cerca de 1 em 3 com check-in e comanda já fechada (`gerarEscaneamentos`, determinístico).
   A aba Demo tem o QR da mesa 7 (`QrMesa`), para a banca escanear sem o papel.
+  **O display é o cardápio.** `DISPLAY_FIXO` diz "Cardápio" e convida quem recebeu oferta a fazer
+  check-in na mesma tela. `/checkin/[token]` mostra "Cardápio · Mesa N", a chamada de check-in
+  recolhida no topo (`<details>`, "Fazer check-in") e `CARDAPIO_DEMO` (lib/cardapio.ts) embaixo.
+  Todo mundo tem motivo para escanear; o check-in continua opcional. Só para ver: não há pedido
+  pelo QR, porque pedido que não chega ao sistema da cozinha não funciona (o iFood Salão já faz
+  isso). Escaneamentos passam a medir quem abriu o cardápio; check-in ÷ escaneamentos cai.
 - **Resumo do dia** (bloco no Hoje, lib/resumo*.ts): `fatosDeHoje` lê do banco comandas,
   resgates (novos do delivery e da região) e QR desde 0h; `resumoTemplate` monta o texto fixo.
   "Escrever com IA" (`POST /api/resumo`) pede uma reescrita em tom de WhatsApp;
