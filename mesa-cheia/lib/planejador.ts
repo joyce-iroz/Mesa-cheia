@@ -42,7 +42,7 @@ aposta, dia_semana, hora_inicio, hora_fim, segmento, tipo, valor, clientes_alvo,
 - tipo: "desconto_percentual" ou "desconto_valor". valor: um número da lista correspondente em valores_permitidos. Não use um tipo cuja lista esteja vazia.
 - custo_maximo: múltiplo de 50 entre custo_maximo_de e custo_maximo_ate dessa janela.
 - semanas: um número de semanas_permitidas (por quantas semanas a janela se repete). Use 1 se não houver motivo para repetir.
-- limite_por_conta: só para "desconto_percentual": um número de limites_por_conta (R$ máximo de desconto numa conta, como "20% até R$ 30") ou null. Com limite, uma conta grande não come o teto e as vagas ficam garantidas; prefira usar. Para "desconto_valor", null.
+- limite_por_conta: OBRIGATÓRIO para "desconto_percentual": um número de limites_por_conta (R$ máximo de desconto numa conta, como "20% até R$ 30"). Cada mesa garantida separa esse valor do teto: limite menor dá mais mesas. Para "desconto_valor", null.
 - justificativa: duas ou três frases em português do Brasil, específicas desta alternativa:
   1. o problema da janela, com números: ocupação média e cadeiras-hora vazias;
   2. por que este segmento, com um fato de "segmentos_fatos": taxa de resgate, efeito medido contra o controle ou a observação;

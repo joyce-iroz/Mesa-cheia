@@ -20,7 +20,6 @@ export function CheckinMesa({
   escaneamento: string | null;
   contas: ContaDeTeste[];
 }) {
-  const [outro, setOutro] = useState(contas.length === 0);
   const [digitado, setDigitado] = useState("");
   const [enviando, setEnviando] = useState<string | null>(null);
   const [erro, setErro] = useState<string | null>(null);
@@ -79,7 +78,11 @@ export function CheckinMesa({
           ) : consulta.motivo === "sem_vaga" ? (
             <span>As vagas da sua oferta acabaram antes de você chegar. Sua conta está aberta mesmo assim.</span>
           ) : (
-            <span>Sem oferta desta casa para você hoje. Sua conta está aberta; o garçom fecha pela mesa.</span>
+            <span>
+              {c.nome === null
+                ? "Mesa aberta. Na hora de pagar, é só pedir a conta ao garçom."
+                : "Sem oferta desta casa para você hoje. Sua conta está aberta; o garçom fecha pela mesa."}
+            </span>
           )}
         </div>
         {c.nome === null && aceite !== "sim" && aceite !== "nao" && (
@@ -101,27 +104,30 @@ export function CheckinMesa({
   }
 
   const digitos = digitado.replace(/\D/g, "").replace(/^55(?=\d{11}$)/, "").slice(0, 11);
+  // Dois caminhos lado a lado. No app de verdade não há escolha: o iFood já sabe quem é.
   return (
     <div className="checkin">
       {contas.length > 0 && (
-        <>
-          <p className="checkin-rotulo">Entrar como cliente de teste</p>
+        <section className="checkin-bloco">
+          <h2>Tenho uma oferta desta casa</h2>
+          <p className="legenda">Simula o login no iFood: toque em quem você quer ser.</p>
           <ul className="checkin-contas">
             {contas.map((c) => (
               <li key={c.telefone}>
                 <button type="button" className="checkin-conta" onClick={() => checkin(c.telefone)} disabled={!!enviando}>
                   <span>
-                    <b>{c.nome}</b>
+                    <b>Entrar como {c.nome}</b>
                     <small className="mono">{c.mascarado}</small>
                   </span>
-                  <span className="checkin-conta-oferta">{enviando === c.telefone ? "Fazendo check-in…" : c.oferta ?? "sem oferta"}</span>
+                  <span className="checkin-conta-oferta">{enviando === c.telefone ? "Abrindo a mesa…" : c.oferta ?? "sem oferta"}</span>
                 </button>
               </li>
             ))}
           </ul>
-        </>
+        </section>
       )}
-      {outro ? (
+      <section className="checkin-bloco">
+        <h2>Primeira vez aqui</h2>
         <form
           className="casa-form"
           onSubmit={(e) => {
@@ -130,19 +136,15 @@ export function CheckinMesa({
           }}
         >
           <label className="campo">
-            Outro número {contas.length > 0 && <small className="legenda">(use um número inventado)</small>}
+            Seu celular <small className="legenda">(na demo, use um número inventado)</small>
             <input inputMode="tel" placeholder="(11) 90000-0001" value={digitado} onChange={(e) => setDigitado(e.target.value)} />
             {digitos.length > 0 && <small className="legenda mono">{mascararTelefone(digitos)}</small>}
           </label>
           <button type="submit" className="botao-grande primario" disabled={digitos.length !== 11 || !!enviando}>
-            {enviando === digitos ? "Fazendo check-in…" : "Fazer check-in"}
+            {enviando === digitos ? "Abrindo a mesa…" : "Abrir minha mesa"}
           </button>
         </form>
-      ) : (
-        <button type="button" className="link checkin-outro" onClick={() => setOutro(true)}>
-          Usar outro número
-        </button>
-      )}
+      </section>
       {erro && <p className="erro">{erro}</p>}
     </div>
   );

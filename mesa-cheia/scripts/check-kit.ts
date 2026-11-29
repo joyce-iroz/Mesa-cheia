@@ -4,6 +4,9 @@ import { colaDeRegras } from "../lib/cola";
 import { conferirResumo, resumoTemplate, type FatosDoDia } from "../lib/resumo-regras";
 import { tokenDaMesa } from "../lib/hash";
 import { SEGMENTOS } from "../lib/segmentos";
+import { valorDaVaga, vagasDoTeto } from "../lib/projecao";
+import { lerProposta } from "../lib/campanha";
+import { EXEMPLO_DIAGNOSTICO, diagnosticar } from "../lib/diagnostico";
 
 let falhas = 0;
 const ok = (cond: boolean, msg: string) => {
@@ -41,6 +44,22 @@ ok(conferirResumo(t + "\nAproveite!", f).some((x) => x.includes("aproveite")), "
 
 const a = tokenDaMesa("r1", 7);
 ok(a === tokenDaMesa("r1", 7) && a !== tokenDaMesa("r1", 8) && /^[0-9a-f]{24}$/.test(a), "token da mesa é fixo e único por mesa");
+
+// Vagas: em % a vaga separa o limite inteiro; limite menor dá mais mesas; % sem limite é recusado.
+const v10 = valorDaVaga({ tipo: "percentual", valor: 5, limite_por_conta: 10 }, 78, 20);
+const v5 = valorDaVaga({ tipo: "percentual", valor: 5, limite_por_conta: 5 }, 78, 20);
+ok(v10 === 10 && vagasDoTeto(150, 0, 0, v10).total === 15, `5% até R$ 10 com teto R$ 150 dá 15 mesas (${vagasDoTeto(150, 0, 0, v10).total})`);
+ok(vagasDoTeto(150, 0, 0, v5).total === 30, "baixar o limite para R$ 5 libera 30 mesas");
+const semLimite = lerProposta({ dia_semana: 2, hora_inicio: 18, hora_fim: 20, segmento: "delivery_nunca_veio", tipo: "percentual", valor: 5, teto: 150, limite_por_conta: null });
+ok("bloqueios" in semLimite && semLimite.bloqueios.some((b) => b.mensagem.includes("limite")), "desconto em % sem limite é recusado");
+
+// Diagnóstico da página de captação: faixa em clientes e reais, sem cadeiras-hora na tela.
+const d = diagnosticar(EXEMPLO_DIAGNOSTICO);
+ok(d.clientesMin > 0 && d.clientesMin < d.clientesMax && d.liquidoMin < d.liquidoMax, `exemplo dá ${d.clientesMin} a ${d.clientesMax} clientes, R$ ${d.liquidoMin} a R$ ${d.liquidoMax}`);
+ok(d.liquidoMax < d.clientesMax * EXEMPLO_DIAGNOSTICO.ticketMedio, "o valor em reais desconta o desconto");
+ok(!!d.sugestao && d.sugestao.startsWith("Terça") && /até R\$ 30/.test(d.sugestao), "a campanha sugerida é a terça e tem limite por conta");
+const cheio = diagnosticar({ ...EXEMPLO_DIAGNOSTICO, niveis: {} });
+ok(cheio.turnosFracos === 0 && cheio.clientesMax === 0 && cheio.sugestao === null, "sem turno fraco, nenhuma promessa");
 
 console.log(falhas ? `\n${falhas} falha(s)` : "\ntodos passaram");
 process.exit(falhas ? 1 : 0);

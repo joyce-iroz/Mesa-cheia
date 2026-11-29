@@ -1,7 +1,7 @@
 import Link from "next/link";
 
 /** Troque a cada entrega: mostra na aba Demo qual versão está no ar. */
-const VERSAO = "28/11 · kit em 3 passos, roteiro da demo, check-in";
+const VERSAO = "29/11 · limite obrigatório no %, página de cadastro nova";
 import { Fragment } from "react";
 import { BotaoResetar } from "@/components/BotaoResetar";
 import { Marca } from "@/components/Marca";

@@ -122,7 +122,7 @@ app/
   api/salao/comandas/[id]/fechar        POST {valor_conta, pessoas, sem_desconto?}: fecha, idempotente
   api/salao/comandas/[id]/consentimento POST {telefone}: telefone novo aceitou ofertas
   q/[token]/route.ts     GET: QR impresso da mesa; conta o escaneamento e leva a /checkin/[token]
-  checkin/[token]/page.tsx  check-in na mesa (simula a tela do app do iFood; clientes de teste)
+  checkin/[token]/page.tsx  check-in na mesa (simula o app do iFood): "Tenho uma oferta" (clientes de teste) ou "Primeira vez aqui" (celular)
   api/checkin/[token]    POST {escaneamento, telefone}: abre a comanda da mesa (origem "qr")
   dono/kit/[campanhaId]/imprimir  material da campanha em A4: aviso da entrada e folha da equipe
   dono/salao/imprimir    material fixo: um display por mesa com o QR de check-in (imprime uma vez)
@@ -273,18 +273,19 @@ supabase/schema.sql      colar no SQL Editor do Supabase
 - **Desconto no resgate** (`calcularDesconto`): nominal do benefício, limitado
   a `desconto_max`% da conta e ao que resta do teto da campanha. A função SQL
   `resgatar_beneficio` aplica de novo o limite do teto, com trava na campanha.
-- **Limite por conta** (`campanhas.limite_por_conta`, só para %): "20% de desconto,
-  até R$ 30". `calcularDesconto` aplica o menor entre o %, o limite, `desconto_max`%
+- **Limite por conta** (`campanhas.limite_por_conta`, OBRIGATÓRIO para %): "20% de desconto,
+  até R$ 30". `lerProposta` recusa % sem limite (formulário, planejador e modelo); só as duas
+  campanhas antigas do histórico do seed têm `null`. `calcularDesconto` aplica o menor entre o %, o limite, `desconto_max`%
   da conta e o que a mesa pode levar do teto (`limitadoPor: "limite"`).
   `textoBeneficio(tipo, valor, limite)` escreve o limite. O planejador escolhe de
   `LIMITES_POR_CONTA` (lista fechada; `limites_por_conta` no cardápio; cardápio
   antigo, sem a chave, usa a mesma lista fixa); a regra fixa usa o menor limite que cobre o dobro do desconto numa
   conta média. O kit pode citar "R$ limite" além do %.
 - **Vagas do teto** (lib/vagas.ts, `valorDaVaga`, `vagasDoTeto`). Cada vaga separa do
-  teto: valor fixo = o valor, exato; % = o desconto de uma conta de ticket médio
-  (`FOLGA_CONTA` = 1), sem passar do limite por conta. Não separa o máximo: "15% até
-  R$ 30" com ticket R$ 78 separa R$ 11,70, não R$ 30. Conta acima da média usa a
-  folga do teto; sem folga, leva ao menos o valor da vaga, que é o garantido. Vaga é guardada (`beneficios.reserva_ate`,
+  teto o máximo que uma mesa pode levar, para toda mesa garantida receber o desconto inteiro
+  prometido: valor fixo = o valor; % = o limite por conta ("5% até R$ 10" separa R$ 10; teto de
+  R$ 150 = 15 mesas). Baixar o limite libera mais mesas, e a prévia do planejador muda junto.
+  Campanha antiga sem limite: o desconto de uma conta de ticket médio. Vaga é guardada (`beneficios.reserva_ate`,
   `reserva_origem`) quando o cliente confirma na página da oferta
   (`/oferta/[token]`, `confirmacao`) ou quando o salão consulta o telefone
   (`chegada`). Quem tem vaga guardada nunca fica sem desconto; quem não tem pega uma
@@ -561,15 +562,21 @@ supabase/schema.sql      colar no SQL Editor do Supabase
 - **Cadeiras-hora recuperadas** = soma de `resgates.pessoas` dos resgates
   incrementais × 1h30 (`PERMANENCIA_H`), nos últimos 30 dias, comparada às
   cadeiras-hora vazias. O salão pergunta quantas pessoas estão na mesa (padrão 2).
-- **Diagnóstico de captação** (`/diagnostico`): abre com a promessa "Você só
-  paga pelo cliente que nunca veio" (cobrança por cliente novo, medido contra o
-  controle). Logo abaixo, "Como funciona a simulação": três passos (tamanho da casa,
-  marcar turnos, ver quanto fica na mesa) com o exemplo `EXEMPLO_DIAGNOSTICO`, o
-  mesmo que o formulário abre preenchido, para os números baterem com o resultado; e
-  o aviso de que é estimativa. Depois, o dono marca cada turno como
-  cheio (90%), médio (60%) ou vazio (35%); a conta (`diagnosticar`) dá
-  cadeiras-hora vazias por mês e quanto 5% de recuperação dos turnos vazios
-  renderia. O interesse vai para `leads`, com o resultado recalculado no servidor.
+- **Diagnóstico de captação** (`/diagnostico`, `components/Diagnostico.tsx`, `lib/diagnostico.ts`).
+  Ordem: topo com o selo "iFood Comer Fora · para restaurantes" e a dor ("Seu salão fica vazio
+  na terça?"), a simulação logo abaixo, "Como funciona na prática" (3 passos + o que o dono faz),
+  garantias e o contato. Perguntas que o dono sabe responder: tem salão ou só delivery (só
+  delivery pula a conta e vai ao contato), mesas × pessoas por mesa, gasto por pessoa no salão,
+  horários de cada turno (liga, desliga, ajusta) e a grade de turnos em 4 níveis: cheio 90%,
+  médio 60%, fraco 35%, muito vazio 15%. Resultado (`diagnosticar`) em linguagem de dono, nunca
+  cadeiras-hora: faixa de clientes a mais por mês (3% a 7% dos lugares vazios dos turnos fracos ÷
+  1h30), faixa em reais já tirando 15% de desconto, turnos mais fracos e a primeira campanha
+  sugerida (o turno mais vazio, para quem pede o delivery e nunca veio, 15% até R$ 30, teto
+  R$ 300). "Copiar para mandar ao sócio" copia o resumo. Contato: nome do restaurante, WhatsApp
+  com DDD (validado), e-mail opcional, "já é parceiro iFood?" e aceite LGPD obrigatório. O
+  servidor (`salvarLead`) recalcula o diagnóstico e grava em `leads` com `origem` (`?origem=` da
+  URL) e `alterou_exemplo`. Depois de enviar: prazo (1 dia útil, WhatsApp), a campanha sugerida
+  e "mês de teste sem tarifa". `META_RECUPERACAO` (5%, o meio da faixa) segue como meta do painel.
 - **Janelas em meia hora.** `hora_inicio`/`hora_fim` são números em horas com
   ,5 para meia hora (18.5 = 18h30); `timeDaHora`/`horaDoTime`/`formatarHora`
   convertem. Uma visita registrada na hora cheia h conta para a janela se a
@@ -821,8 +828,10 @@ resposta "já usado" no salão.
 `(campanha_id, cliente_id)` pk, fk com cascade. Sorteados para não receber.
 
 ### leads †
-`id, criado_em, nome, contato, diagnostico jsonb` (entrada + resultado).
-Contato do dono do restaurante interessado. Não é ligado a `restaurantes`.
+`id, criado_em, nome` (do restaurante), `whatsapp` (só dígitos com DDD), `email` null,
+`parceiro_ifood`, `tem_salao`, `origem` null (`?origem=`), `alterou_exemplo`,
+`consentimento_em` (aceite LGPD) e `diagnostico jsonb` (entrada + resultado recalculado).
+Contato profissional do dono; sem IP nem dado de cliente. Não é ligado a `restaurantes`.
 
 ### Função `reservar_beneficio`
 `(p_beneficio_id, p_origem, p_reserva_ate, p_valor_vaga) → text`: trava a campanha,
@@ -863,3 +872,5 @@ Execução só para `service_role`.
   abrir pelo salão; 400 com telefone inválido ou mesa ocupada.
 - `POST /api/resumo` → `{texto, origem: "modelo" | "fixo", modelo, aviso}`.
 - `POST /api/kits/[campanhaId]/impresso` → `{ok}`; grava `impresso_em` uma vez.
+- `POST /api/leads {nome, whatsapp, email?, parceiroIfood, temSalao, aceite: true, origem?,
+  alterouExemplo, entrada}` → 201 `{ok, sugestao}`; 400 sem aceite ou com WhatsApp inválido.
