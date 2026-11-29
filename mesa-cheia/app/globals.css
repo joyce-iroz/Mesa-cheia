@@ -992,3 +992,40 @@ a.botao { text-decoration: none; display: inline-flex; align-items: center; just
 .checkin-bloco { display: flex; flex-direction: column; gap: 10px; padding: 14px; border-radius: 14px; border: 1px solid var(--borda-forte); }
 .checkin-bloco h2 { margin: 0; font-size: 16px; font-weight: 600; }
 .checkin-bloco .legenda { margin-top: -6px; }
+
+/* Página de captação (diagnóstico) */
+.diag-cta { align-self: flex-start; margin-top: 8px; }
+.diag-simulacao { display: flex; flex-direction: column; gap: 16px; margin-bottom: 40px; scroll-margin-top: 16px; }
+.diag-sim-cabeca { display: flex; flex-direction: column; gap: 6px; }
+.diag-sim-cabeca h2 { margin: 0; font-family: var(--fonte-titulo); font-size: clamp(24px, 3.2vw, 32px); font-weight: 600; letter-spacing: -0.02em; line-height: 1.15; }
+.diag-perguntas { display: flex; flex-direction: column; gap: 18px; }
+.diag-perguntas fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
+.diag-perguntas legend { padding: 0; margin-bottom: 8px; }
+.tres { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+@media (max-width: 520px) { .tres { grid-template-columns: 1fr 1fr; } }
+.diag-turno { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; min-height: 44px; }
+.diag-turno-nome { display: flex; align-items: center; gap: 8px; min-width: 96px; color: var(--texto); font-size: 15px; cursor: pointer; }
+.diag-turno-nome input { width: 20px; height: 20px; accent-color: var(--vermelho-cheio); }
+.diag-turno select { font: inherit; font-size: 15px; min-height: 44px; padding: 6px 10px; border-radius: 10px; border: 1px solid var(--borda-forte); background: var(--superficie-2); color: var(--texto); }
+.diag-turno span { color: var(--texto-suave); font-size: 14px; }
+.diag-so-delivery { margin: 0; padding: 16px; border-radius: 12px; background: var(--rebaixo); border: 1px solid var(--borda); color: var(--texto-2); line-height: 1.5; }
+.diag-resultado-novo { display: flex; flex-direction: column; gap: 16px; align-self: start; }
+.diag-resultado-novo h3 { margin: 0; font-size: 18px; font-weight: 600; }
+.diag-resultado-novo > div { display: flex; flex-direction: column; gap: 4px; }
+.diag-numero { font-family: var(--fonte-titulo); font-size: clamp(36px, 5vw, 48px); font-weight: 700; line-height: 1.05; color: var(--verde); font-variant-numeric: tabular-nums; }
+.diag-valor { font-family: var(--fonte-titulo); font-size: 26px; font-weight: 600; color: var(--texto); font-variant-numeric: tabular-nums; }
+.diag-sugestao { padding: 14px 16px; border-radius: 12px; background: var(--vermelho-fundo); border: 1px solid var(--vermelho-borda); }
+.diag-sugestao p { margin: 4px 0 0; color: var(--texto); line-height: 1.5; font-size: 15px; }
+.diag-garantias { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; margin-bottom: 40px; }
+.diag-garantias > div { padding: 18px; border-radius: 14px; background: var(--rebaixo); border: 1px solid var(--borda); }
+.diag-garantias b { display: block; font-family: var(--fonte-titulo); font-size: 17px; margin-bottom: 6px; }
+.diag-garantias p { margin: 0; font-size: 14px; color: var(--texto-suave); line-height: 1.5; }
+.diag-contato { max-width: 640px; scroll-margin-top: 16px; }
+.diag-contato h2 { margin-bottom: 6px; }
+.diag-form { margin-top: 16px; display: flex; flex-direction: column; gap: 14px; }
+.diag-form fieldset { border: 0; margin: 0; padding: 0; }
+.diag-form legend { padding: 0; margin-bottom: 8px; }
+.diag-enviado { display: flex; flex-direction: column; gap: 12px; }
+.diag-enviado p { margin: 0; line-height: 1.5; color: var(--texto-2); }
+.diag-sugestao-final { padding: 14px 16px; border-radius: 12px; background: var(--vermelho-fundo); border: 1px solid var(--vermelho-borda); color: var(--texto) !important; }
+.diag-enviado .botao { align-self: flex-start; }

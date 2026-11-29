@@ -562,15 +562,21 @@ supabase/schema.sql      colar no SQL Editor do Supabase
 - **Cadeiras-hora recuperadas** = soma de `resgates.pessoas` dos resgates
   incrementais × 1h30 (`PERMANENCIA_H`), nos últimos 30 dias, comparada às
   cadeiras-hora vazias. O salão pergunta quantas pessoas estão na mesa (padrão 2).
-- **Diagnóstico de captação** (`/diagnostico`): abre com a promessa "Você só
-  paga pelo cliente que nunca veio" (cobrança por cliente novo, medido contra o
-  controle). Logo abaixo, "Como funciona a simulação": três passos (tamanho da casa,
-  marcar turnos, ver quanto fica na mesa) com o exemplo `EXEMPLO_DIAGNOSTICO`, o
-  mesmo que o formulário abre preenchido, para os números baterem com o resultado; e
-  o aviso de que é estimativa. Depois, o dono marca cada turno como
-  cheio (90%), médio (60%) ou vazio (35%); a conta (`diagnosticar`) dá
-  cadeiras-hora vazias por mês e quanto 5% de recuperação dos turnos vazios
-  renderia. O interesse vai para `leads`, com o resultado recalculado no servidor.
+- **Diagnóstico de captação** (`/diagnostico`, `components/Diagnostico.tsx`, `lib/diagnostico.ts`).
+  Ordem: topo com o selo "iFood Comer Fora · para restaurantes" e a dor ("Seu salão fica vazio
+  na terça?"), a simulação logo abaixo, "Como funciona na prática" (3 passos + o que o dono faz),
+  garantias e o contato. Perguntas que o dono sabe responder: tem salão ou só delivery (só
+  delivery pula a conta e vai ao contato), mesas × pessoas por mesa, gasto por pessoa no salão,
+  horários de cada turno (liga, desliga, ajusta) e a grade de turnos em 4 níveis: cheio 90%,
+  médio 60%, fraco 35%, muito vazio 15%. Resultado (`diagnosticar`) em linguagem de dono, nunca
+  cadeiras-hora: faixa de clientes a mais por mês (3% a 7% dos lugares vazios dos turnos fracos ÷
+  1h30), faixa em reais já tirando 15% de desconto, turnos mais fracos e a primeira campanha
+  sugerida (o turno mais vazio, para quem pede o delivery e nunca veio, 15% até R$ 30, teto
+  R$ 300). "Copiar para mandar ao sócio" copia o resumo. Contato: nome do restaurante, WhatsApp
+  com DDD (validado), e-mail opcional, "já é parceiro iFood?" e aceite LGPD obrigatório. O
+  servidor (`salvarLead`) recalcula o diagnóstico e grava em `leads` com `origem` (`?origem=` da
+  URL) e `alterou_exemplo`. Depois de enviar: prazo (1 dia útil, WhatsApp), a campanha sugerida
+  e "mês de teste sem tarifa". `META_RECUPERACAO` (5%, o meio da faixa) segue como meta do painel.
 - **Janelas em meia hora.** `hora_inicio`/`hora_fim` são números em horas com
   ,5 para meia hora (18.5 = 18h30); `timeDaHora`/`horaDoTime`/`formatarHora`
   convertem. Uma visita registrada na hora cheia h conta para a janela se a
@@ -822,8 +828,10 @@ resposta "já usado" no salão.
 `(campanha_id, cliente_id)` pk, fk com cascade. Sorteados para não receber.
 
 ### leads †
-`id, criado_em, nome, contato, diagnostico jsonb` (entrada + resultado).
-Contato do dono do restaurante interessado. Não é ligado a `restaurantes`.
+`id, criado_em, nome` (do restaurante), `whatsapp` (só dígitos com DDD), `email` null,
+`parceiro_ifood`, `tem_salao`, `origem` null (`?origem=`), `alterou_exemplo`,
+`consentimento_em` (aceite LGPD) e `diagnostico jsonb` (entrada + resultado recalculado).
+Contato profissional do dono; sem IP nem dado de cliente. Não é ligado a `restaurantes`.
 
 ### Função `reservar_beneficio`
 `(p_beneficio_id, p_origem, p_reserva_ate, p_valor_vaga) → text`: trava a campanha,
@@ -864,3 +872,5 @@ Execução só para `service_role`.
   abrir pelo salão; 400 com telefone inválido ou mesa ocupada.
 - `POST /api/resumo` → `{texto, origem: "modelo" | "fixo", modelo, aviso}`.
 - `POST /api/kits/[campanhaId]/impresso` → `{ok}`; grava `impresso_em` uma vez.
+- `POST /api/leads {nome, whatsapp, email?, parceiroIfood, temSalao, aceite: true, origem?,
+  alterouExemplo, entrada}` → 201 `{ok, sugestao}`; 400 sem aceite ou com WhatsApp inválido.

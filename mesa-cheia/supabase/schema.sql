@@ -153,11 +153,17 @@ create table controles (
 
 -- Leads da página de diagnóstico (restaurantes interessados). Contato do dono, não de cliente final.
 create table leads (
-  id          uuid primary key default gen_random_uuid(),
-  criado_em   timestamptz not null default now(),
-  nome        text not null,
-  contato     text not null,
-  diagnostico jsonb not null
+  id               uuid primary key default gen_random_uuid(),
+  criado_em        timestamptz not null default now(),
+  nome             text not null,             -- nome do restaurante
+  whatsapp         text not null,             -- contato profissional do dono, só dígitos com DDD
+  email            text,
+  parceiro_ifood   boolean not null,          -- já é parceiro iFood (puxa o delivery real no teste)
+  tem_salao        boolean not null,          -- só delivery: conversa diferente
+  origem           text,                      -- ?origem= da URL (portal do parceiro, e-mail, vendedor)
+  alterou_exemplo  boolean not null default false,  -- mexeu no exemplo ou mandou o padrão
+  consentimento_em timestamptz not null,      -- quando aceitou ser contatado (LGPD)
+  diagnostico      jsonb not null             -- entrada + resultado recalculado no servidor
 );
 
 -- Kit de ativação: textos para a equipe divulgar a campanha. Gerado uma vez, na aprovação.
